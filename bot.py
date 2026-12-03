@@ -153,18 +153,19 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    from nwe_rsi_public_alerts import NAME, SYMBOLS
+    from nwe_rsi_public_alerts import NAME, SYMBOLS, TIMEFRAME, SCAN_MINUTES, LEVERAGE, ROI
     from config import DRY_RUN, MAX_DAILY_SIGNALS
 
     state = "Paused" if paused else "Dry run" if DRY_RUN else "Running"
+    scan_minutes = ", ".join(f":{minute:02d}" for minute in SCAN_MINUTES)
     msg = "\n".join([
         "<b>Scanner status</b>",
         f"State: {_code(state)}",
         f"Strategy: {_code(NAME)}",
-        "Timeframes: 1H and 4H",
-        "Scan: hourly at :18 UTC",
-        "Entry: Envelope re-entry with RSI(14) excursion",
-        "Target: +30% modeled net ROI at 20× before funding",
+        f"Timeframe: {TIMEFRAME}",
+        f"Scan: hourly at {scan_minutes} UTC",
+        "Entry: Envelope re-entry, confirmed 24h swings and a 15m range break",
+        f"Target: +{ROI:.0%} modeled net ROI at {LEVERAGE}× before funding",
         "Stop and time exit: None",
         f"Daily alert cap: {_code(MAX_DAILY_SIGNALS)}",
         f"Contracts scanned: {_code(len(SYMBOLS))}",

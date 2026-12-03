@@ -217,15 +217,15 @@ def get_runtime_status() -> dict:
 
 
 def get_strategy_config() -> dict:
-    from nwe_rsi_public_alerts import NAME, SYMBOLS, LEVERAGE, ROI
+    from nwe_rsi_public_alerts import NAME, SYMBOLS, LEVERAGE, ROI, TIMEFRAME, SCAN_MINUTES
 
     now = datetime.now(timezone.utc)
-    next_scan = now.replace(minute=18, second=0, microsecond=0)
-    if next_scan <= now:
-        next_scan += timedelta(hours=1)
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    scans = [hour+timedelta(minutes=minute) for minute in SCAN_MINUTES]
+    next_scan = next((scan for scan in scans if scan>now),scans[0]+timedelta(hours=1))
     local = next_scan.astimezone(timezone(timedelta(hours=5,minutes=30)))
     return {
-        "strategy": NAME, "timeframe": "1H / 4H", "coins": len(SYMBOLS),
+        "strategy": NAME, "timeframe": TIMEFRAME, "coins": len(SYMBOLS),
         "next_scan_lkt": local.strftime("%b %d · %I:%M %p LKT"),
         "leverage": LEVERAGE, "tp_roi_pct": 100*ROI,
         "dry_run": _safe_config_value("DRY_RUN", True),
@@ -757,7 +757,7 @@ tr:hover td {
   <div class="header-inner">
     <div>
       <div class="logo"><span>📡</span> MEXC Futures Dashboard</div>
-      <div class="logo-sub">1H / 4H Nadaraya–Watson Envelope + RSI</div>
+      <div class="logo-sub">1H Nadaraya–Watson Envelope + RSI and Swing Confirmation</div>
     </div>
     <div class="meta">
       <span class="status-pill connecting" id="wsStatus"><span class="status-dot"></span>Connecting</span>

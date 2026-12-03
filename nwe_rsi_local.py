@@ -17,7 +17,7 @@ BANDWIDTH = 8.
 MULTIPLIER = 3.
 
 
-def indicators(closes):
+def indicators(closes, *, bandwidth=BANDWIDTH, multiplier=MULTIPLIER):
     result = pd.DataFrame(index=closes.index)
     delta=closes.diff().iloc[1:]
     if len(delta)>=14:
@@ -32,17 +32,17 @@ def indicators(closes):
     result["center"]=np.nan
     if len(closes)>=KERNEL_BARS:
         lags=np.arange(KERNEL_BARS)
-        weights=np.exp(-.5*(lags/BANDWIDTH)**2)
+        weights=np.exp(-.5*(lags/bandwidth)**2)
         center=np.convolve(closes.to_numpy(),weights/weights.sum(),mode="valid")
         result.loc[closes.index[KERNEL_BARS-1:],"center"]=center
-    width=(closes-result.center).abs().rolling(ERROR_BARS).mean()*MULTIPLIER
+    width=(closes-result.center).abs().rolling(ERROR_BARS).mean()*multiplier
     result["lower"]=result.center-width
     result["upper"]=result.center+width
     return result
 
 
-def signal_frame(closes, *, duration=BAR):
-    output=indicators(closes)
+def signal_frame(closes, *, duration=BAR, bandwidth=BANDWIDTH, multiplier=MULTIPLIER, rsi_limit=30):
+    output=indicators(closes, bandwidth=bandwidth, multiplier=multiplier)
     output["close"]=closes
     output["signal"]=""
     output["excursion_rsi"]=np.nan
@@ -56,9 +56,9 @@ def signal_frame(closes, *, duration=BAR):
         elif row.close>row.upper:
             position,extreme=-1,max(extreme,row.rsi14) if position==-1 else row.rsi14
         else:
-            if position==1 and extreme<=30:
+            if position==1 and extreme<=rsi_limit:
                 output.loc[row.Index,["signal","excursion_rsi"]]=["LONG",extreme]
-            elif position==-1 and extreme>=70:
+            elif position==-1 and extreme>=100-rsi_limit:
                 output.loc[row.Index,["signal","excursion_rsi"]]=["SHORT",extreme]
             position,extreme=0,None
     output.index+=duration
