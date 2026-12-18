@@ -33,7 +33,8 @@ async def transaction(db):
         await db.rollback()
         raise
 
-MIGRATIONS = (SCHEMA,)
+from mexc_scanner.universe import UNIVERSE_SCHEMA
+MIGRATIONS = (SCHEMA, UNIVERSE_SCHEMA)
 
 async def migrate(db):
     checksums = [hashlib.sha256('\n'.join(sql).encode()).hexdigest() for sql in MIGRATIONS]

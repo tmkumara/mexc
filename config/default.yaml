@@ -26,3 +26,10 @@ storage:
   foreign_keys: true
   writer_queue_capacity: 1000
   priority_snapshot_retention_days: 90
+universe:
+  turnover: "1000000"
+  oi: "500000"
+  spread_pct: "0.20"
+  candles: 200
+  age_seconds: 120
+  overrides: {}

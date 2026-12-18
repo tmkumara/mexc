@@ -42,3 +42,8 @@ Next: TASK-0004 SQLite storage after Git closure.
 ## TASK-0004 hardening acceptance
 
 Local regression, migration upgrade/rollback and worker cancellation tests passed; see output/task-0004-final-acceptance.txt for actual counts. Prior one-shot reconciliation and abrupt exit tests remain in regression. Status: IN_PROGRESS pending final review and Git closure. TASK-0005 remains pending. Automatic scheduling, research database schema, automated evidence archival and comprehensive worker shutdown races remain open. Retention must remain explicit and evidence-gated.
+## TASK-0005 progress
+TASK-0004 accepted locally and pushed at c6c3b63 (146 tests); deferred items remain open. TASK-0005 IN_PROGRESS: see TASK-0005-UNIVERSE-ACCEPTANCE.md.
+
+## TASK-0005 bounded baseline acceptance
+Live evidence: 1170 unique contracts; 290 provisional crypto, 586 non-crypto, 294 review; 264 full, 58 liquid, zero history request errors, BTC full/liquid, zero priority. Temporary SQLite snapshot replay passed. Configuration regression tests passed. Status: ACCEPTED_PENDING_GIT for bounded baseline only. Unknown contracts remain excluded; classification accuracy, priority runtime, persistent candle acquisition, scheduling and close-boundary consistency remain open. No production readiness claim. TASK-0006 may begin after verified Git closure of this baseline.

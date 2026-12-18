@@ -21,7 +21,7 @@ def test_migration_upgrade_and_rollback(tmp_path, monkeypatch):
             await database.migrate(db)
             await database.migrate(db)
             async with db.execute('SELECT version FROM schema_migrations ORDER BY version') as cur:
-                assert await cur.fetchall() == [(1,), (2,)]
+                assert await cur.fetchall() == [(i,) for i in range(1, len(original)+2)]
     asyncio.run(run())
 
 

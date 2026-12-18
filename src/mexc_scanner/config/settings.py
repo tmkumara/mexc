@@ -60,7 +60,28 @@ class StorageSettings(StrictModel):
         return self
 
 
+class UniverseSettings(StrictModel):
+    turnover: str = "1000000"
+    oi: str = "500000"
+    spread_pct: str = "0.20"
+    candles: int = Field(default=200, ge=200, le=2000)
+    age_seconds: int = Field(default=120, ge=1, le=3600)
+    overrides: dict[str, Literal["crypto", "non_crypto", "review"]] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_thresholds(self):
+        from decimal import Decimal, InvalidOperation
+        try:
+            values = [Decimal(v) for v in (self.turnover, self.oi, self.spread_pct)]
+        except InvalidOperation as exc:
+            raise ValueError("Invalid universe threshold") from exc
+        if any(not v.is_finite() or v < 0 for v in values):
+            raise ValueError("Invalid universe threshold")
+        return self
+
+
 class Settings(StrictModel):
+    universe: UniverseSettings = Field(default_factory=UniverseSettings)
     app: AppSettings
     market: MarketSettings
     storage: StorageSettings
