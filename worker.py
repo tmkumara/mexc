@@ -1,7 +1,8 @@
 """Worker process: collects data on candle closes.
 
 Each cycle: refresh the coin universe, collect closed 1h / 4h / 1D candles,
-then run the RSI heatmap (and on 4h closes the watchlist + market breadth).
+then run the RSI heatmap (and on 4h closes the watchlist + market breadth
+and the pattern engine on watchlist coins).
 Later phases plug the pattern engine, market gate and Telegram into the same
 schedule.
 
@@ -24,7 +25,8 @@ from app.collectors.candles import collect_candles, refresh_universe
 from app.config import load_settings
 from app.exchanges.mexc import MexcClient
 from app.logging_setup import setup_logging
-from app.scanner import heatmap_job
+from app.patterns import store as pattern_store
+from app.scanner import heatmap_job, watchlist
 
 logger = logging.getLogger("worker")
 
@@ -37,6 +39,9 @@ async def run_cycle(client, conn, settings, timeframes=("4h", "1h", "1d")) -> No
     for tf in timeframes:
         await collect_candles(client, conn, symbols, tf, HISTORY[tf] or settings.candle_history)
     heatmap_job.run(conn, symbols, tuple(timeframes), settings)
+    if "4h" in timeframes:
+        targets = watchlist.scan_targets(conn, settings)
+        pattern_store.scan(conn, targets, "4h", settings.candle_history)
 
 
 async def main(once: bool) -> None:
@@ -45,7 +50,7 @@ async def main(once: bool) -> None:
     conn = db.connect(settings.db_path)
     db.init_db(conn)
 
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(trust_env=True) as session:
         client = MexcClient(
             session,
             base_url=settings.mexc_base_url,

@@ -9,43 +9,14 @@ import sqlite3
 from collections import Counter
 from dataclasses import dataclass
 
-import numpy as np
-import pandas as pd
-
 from app import db
 from app.config import Settings
+from app.indicators import rsi
 
 ZONES = ("overbought", "strong", "neutral", "weak", "oversold")
 
 # Wilder's RSI needs some warm-up before it matches TradingView / CoinGlass.
 MIN_CANDLES = 100
-
-
-def _rma(x: np.ndarray, period: int) -> np.ndarray:
-    """Wilder's moving average, seeded with the simple mean of the first `period` values
-    (same as TradingView `ta.rma`)."""
-    out = np.full(len(x), np.nan)
-    if len(x) < period:
-        return out
-    out[period - 1] = x[:period].mean()
-    for i in range(period, len(x)):
-        out[i] = (out[i - 1] * (period - 1) + x[i]) / period
-    return out
-
-
-def rsi(close: pd.Series, period: int = 14) -> pd.Series:
-    """Wilder's RSI, matching TradingView `ta.rsi` (and so CoinGlass)."""
-    delta = close.diff().to_numpy()[1:]
-    gain = np.clip(delta, 0, None)
-    loss = np.clip(-delta, 0, None)
-    avg_gain = _rma(gain, period)
-    avg_loss = _rma(loss, period)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        values = 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
-    values = np.where(avg_loss == 0, 100.0, values)                       # only gains
-    values = np.where((avg_gain == 0) & (avg_loss == 0), 50.0, values)    # flat
-    values = np.where(np.isnan(avg_gain), np.nan, values)
-    return pd.Series(np.concatenate([[np.nan], values]), index=close.index, name="rsi")
 
 
 def zone_of(value: float, s: Settings) -> str:

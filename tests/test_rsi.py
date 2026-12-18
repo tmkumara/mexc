@@ -6,6 +6,7 @@ import pytest
 from app import db
 from app.config import Settings
 from app.scanner import rsi as R
+from app import indicators
 from app.scanner import watchlist as W
 
 H4 = 4 * 3600
@@ -18,16 +19,16 @@ EXPECTED = [70.53, 66.32, 66.55, 69.41, 66.36, 57.97]
 
 
 def test_rsi_matches_wilder_reference():
-    out = R.rsi(pd.Series(CLOSES), 14)
+    out = indicators.rsi(pd.Series(CLOSES), 14)
     assert out.iloc[:14].isna().all()
     got = [round(v, 2) for v in out.iloc[14:]]
     assert got == pytest.approx(EXPECTED, abs=0.1)
 
 
 def test_rsi_edge_cases():
-    assert R.rsi(pd.Series([float(i) for i in range(30)]), 14).iloc[-1] == 100.0
-    assert R.rsi(pd.Series([5.0] * 30), 14).iloc[-1] == 50.0
-    assert R.rsi(pd.Series([float(30 - i) for i in range(30)]), 14).iloc[-1] == 0.0
+    assert indicators.rsi(pd.Series([float(i) for i in range(30)]), 14).iloc[-1] == 100.0
+    assert indicators.rsi(pd.Series([5.0] * 30), 14).iloc[-1] == 50.0
+    assert indicators.rsi(pd.Series([float(30 - i) for i in range(30)]), 14).iloc[-1] == 0.0
 
 
 @pytest.mark.parametrize("value,zone", [
