@@ -17,3 +17,12 @@ market:
     reconnect_max_seconds: 60
 storage:
   directory: data
+  market_db: market.db
+  research_db: research.db
+  backup_directory: backups
+  journal_mode: WAL
+  synchronous: FULL
+  busy_timeout_ms: 5000
+  foreign_keys: true
+  writer_queue_capacity: 1000
+  priority_snapshot_retention_days: 90

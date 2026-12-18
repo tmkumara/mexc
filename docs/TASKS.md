@@ -51,3 +51,7 @@ BTC, ETH and SOL: 1999 eligible candles each, common open 2026-12-18 12:00 UTC; 
 BTC historical pagination: 2500 continuous candles. WebSocket live subscription baseline and controlled reconnect/resubscription passed.
 Outstanding: direct WS/REST OHLCV comparison, actual close-boundary transition, sustained live stability, subscription limits, persistent deduplication, automatic scheduling, global rate coordination, Linux validation and newly listed history handling. No production readiness claim.
 Next: TASK-0004 SQLite storage after Git closure.
+
+## TASK-0004 hardening acceptance
+
+Local regression, migration upgrade/rollback and worker cancellation tests passed; see output/task-0004-final-acceptance.txt for actual counts. Prior one-shot reconciliation and abrupt exit tests remain in regression. Status: IN_PROGRESS pending final review and Git closure. TASK-0005 remains pending. Automatic scheduling, research database schema, automated evidence archival and comprehensive worker shutdown races remain open. Retention must remain explicit and evidence-gated.

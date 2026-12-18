@@ -17,7 +17,8 @@ class RequestPolicy:
 
     async def acquire(self):
         async with self._lock:
-            await asyncio.sleep(max(0, self._next - time.monotonic()))
+            while (remaining := self._next - time.monotonic()) > 0:
+                await asyncio.sleep(remaining)
             self._next = time.monotonic() + self.interval
 
     async def get(self, client, path, params=None):

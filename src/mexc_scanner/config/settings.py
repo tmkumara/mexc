@@ -41,6 +41,23 @@ class MarketSettings(StrictModel):
 
 class StorageSettings(StrictModel):
     directory: str = Field(min_length=1)
+    market_db: str = Field(default="market.db", pattern=r"^[A-Za-z0-9_-]+\.db$")
+    research_db: str = Field(default="research.db", pattern=r"^[A-Za-z0-9_-]+\.db$")
+    backup_directory: str = Field(default="backups", pattern=r"^[A-Za-z0-9_-]+$")
+    journal_mode: Literal["WAL"] = "WAL"
+    synchronous: Literal["FULL"] = "FULL"
+    busy_timeout_ms: int = Field(default=5000, ge=1, le=60000)
+    foreign_keys: Literal[True] = True
+    writer_queue_capacity: int = Field(default=1000, ge=1, le=100000)
+    priority_snapshot_retention_days: int = Field(default=90, ge=1, le=3650)
+
+    @model_validator(mode="after")
+    def validate_storage(self):
+        if self.market_db.casefold() == self.research_db.casefold():
+            raise ValueError("Database filenames must differ")
+        if not self.directory.strip():
+            raise ValueError("Storage directory must not be blank")
+        return self
 
 
 class Settings(StrictModel):
