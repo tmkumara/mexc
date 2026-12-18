@@ -28,7 +28,11 @@ REVERSAL = {"double_top", "double_bottom", "head_shoulders", "inverse_head_shoul
             "rising_wedge", "falling_wedge"}
 
 
-def collect(conn, n_win: int = W.WINDOW, threshold: float = 0.85) -> pd.DataFrame:
+def collect(conn, n_win: int = W.WINDOW, threshold: float = 0.85, windows=None,
+            methods=("pip", "template")) -> pd.DataFrame:
+    """windows: several sizes scanned on every bar (dynamic window); the first
+    size that fires a kind wins, and the kind is then muted for DEDUPE_BARS."""
+    windows = windows or [n_win]
     syms = [r[0] for r in conn.execute("SELECT DISTINCT symbol FROM candles WHERE timeframe='4h'")]
     rows = []
     for si, s in enumerate(syms):
@@ -41,16 +45,22 @@ def collect(conn, n_win: int = W.WINDOW, threshold: float = 0.85) -> pd.DataFram
         n = len(close)
         d50, d200 = coin_daily_trend(conn, s, times + H4)
         last_fire: dict[tuple, int] = {}
-        prev_scores: dict = {}
-        for t in range(max(n_win, 200), n - 1):
-            sl = slice(t - n_win + 1, t + 1)
-            h, l, c = high[sl], low[sl], close[sl]
+        prev_scores: dict = {w: {} for w in windows}
+        for t in range(max(max(windows), 200), n - 1):
             if not np.isfinite(a[t]) or a[t] <= 0:
                 continue
-            scores = W.template_scores(c)
-            found = W.detect_pip(h, l, c, a[t]) + W.detect_template(h, l, c, a[t], scores, prev_scores, threshold)
-            prev_scores = scores
-            for m in found:
+            found = []
+            for nw in windows:
+                sl = slice(t - nw + 1, t + 1)
+                h, l, c = high[sl], low[sl], close[sl]
+                if "pip" in methods:
+                    found += [(nw, m) for m in W.detect_pip(h, l, c, a[t])]
+                if "template" in methods:
+                    scores = W.template_scores(c)
+                    found += [(nw, m) for m in W.detect_template(h, l, c, a[t], scores, prev_scores[nw], threshold)]
+                    prev_scores[nw] = scores
+            for nw, m in found:
+                n_win = nw
                 key = (m.method, m.kind)
                 if t - last_fire.get(key, -999) < DEDUPE_BARS:
                     continue
@@ -65,7 +75,7 @@ def collect(conn, n_win: int = W.WINDOW, threshold: float = 0.85) -> pd.DataFram
                 w0 = t - n_win + 1
                 p0 = close[w0]
                 rows.append(dict(
-                    symbol=s, t=int(times[t]), kind=m.kind, side=m.side, method=m.method,
+                    symbol=s, t=int(times[t]), kind=m.kind, side=m.side, method=m.method, window=nw,
                     label="reversal" if m.kind in REVERSAL else "continuation", score=m.score,
                     entry=close[t], stop=m.stop, target=m.target, trigger=m.trigger, atr=a[t],
                     bars_since_break=0, coin_d1=d50[t], coin_d1_200=d200[t],

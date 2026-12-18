@@ -25,3 +25,19 @@ Findings
   were also found by the engine within 2 days, so they find different (worse) setups.
 - Decision suggested: keep the pivot engine; do not add PIP or templates as
   signal sources.
+
+## Dynamic window (PIP on 30, 42, 60, 84, 120, 180 candles at once)
+
+`python -m backtest.window_dynamic`, raw numbers in `window_dynamic.csv`.
+
+| Final rules, retest entry | Older trades / win / avg R | Newer trades / win / avg R |
+|---|---|---|
+| Pivot engine | 307 / 55.4% / +0.225 | 336 / 54.2% / +0.290 |
+| Dynamic-window PIP | 177 / 49.2% / -0.121 | 203 / 55.2% / +0.141 |
+| Engine + dynamic PIP together | 484 / 53.1% / +0.098 | 539 / 54.5% / +0.234 |
+
+- More trades than the fixed window, but still weaker than the engine, and
+  negative on the older data. Adding it to the engine lowers average R.
+- By window size (whole period): 30 candles -0.08R (171 trades), 120 candles
+  +0.30R (22), 180 candles +0.32R (18). Bigger patterns work better, which the
+  engine already finds through its pivots; samples are too small to add them.
