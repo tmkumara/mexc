@@ -1,0 +1,38 @@
+== Older 60% vs newer 40% ==
+                               variant  n_old  win_old  R_old  totR_old  n_new  win_new  R_new  totR_new  dd_new
+previous best (base events, gate only)    416     52.9  0.146      60.8    490     51.6  0.210     103.1    44.2
+             kept rules, prior >= 0.5x    307     55.4  0.225      69.0    336     54.2  0.290      97.4    45.2
+               kept rules, prior >= 1x    239     57.3  0.218      52.1    272     56.2  0.304      82.6    38.4
+
+== Whole 2 years, final rules ==
+643 trades (37/month), win 54.7%, avg 0.259R, total 166.4R, max drawdown 45.2R
+
+== Per pattern (whole period) ==
+                        trades  win%  avg_R  total_R
+kind                                                
+bearish_pennant             70  48.6  0.892     62.4
+rising_wedge               120  41.7  0.318     38.2
+bearish_rectangle          122  70.5  0.296     36.1
+double_top                 161  68.3  0.286     46.0
+head_shoulders              62  56.5  0.223     13.8
+double_bottom               27  44.4 -0.109     -2.9
+bullish_rectangle           31  35.5 -0.250     -7.8
+falling_wedge               19  31.6 -0.290     -5.5
+inverse_head_shoulders      21  28.6 -0.353     -7.4
+bullish_pennant             10  20.0 -0.654     -6.5
+
+== Per side ==
+       trades  win%  avg_R  total_R
+side                               
+long      108  34.3 -0.279    -30.1
+short     535  58.9  0.367    196.6
+
+== Per quarter ==
+         trades  win%  avg_R  total_R
+quarter                              
+2025Q3       32  40.6 -0.226     -7.2
+2025Q4      136  51.5  0.190     25.8
+2026Q1      124  65.3  0.449     55.6
+2026Q2      105  58.1  0.319     33.5
+2026Q3      133  36.8 -0.230    -30.5
+2026Q4      113  69.0  0.790     89.3

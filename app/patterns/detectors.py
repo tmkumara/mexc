@@ -35,6 +35,26 @@ class Params:
     pole_max_bars: int = 15
     pennant_max_bars: int = 30
     max_wait_bars: int = 30         # bars after the last pivot to wait for a breakout
+    # Research options (Bulkowski), switchable so the backtest can compare them.
+    adjusted_targets: bool = False  # target = height x the pattern's hit rate
+    strict_touches: bool = False    # rectangles need 5 pivots (3 + 2), like wedges
+    armpit_trigger: bool = False    # H&S: trigger at the right armpit when the neckline slopes away
+    pct_checks: bool = False        # double top/bottom: tops within 3%, valley at least 3% deep
+    pivot_scales: tuple = (3,)      # pivot window sizes (bars each side)
+
+
+# Share of patterns reaching the full measured move (Bulkowski, bull markets).
+# Used as the target factor when Params.adjusted_targets is on.
+TARGET_FACTOR = {
+    "double_top": 0.43,
+    "double_bottom": 0.69,
+    "head_shoulders": 0.51,
+    "inverse_head_shoulders": 0.51,  # no figure loaded; mirror of the top
+    "bullish_rectangle": 0.78,
+    "bearish_rectangle": 0.54,
+    "bullish_pennant": 0.35,
+    "bearish_pennant": 0.32,
+}
 
 
 @dataclass
@@ -103,6 +123,9 @@ def double_top(pv: list[Pivot], arr: Arrays, prm: Params) -> Candidate | None:
     height = top - nl.price
     if abs(h1.price - h2.price) > prm.equal_tol_atr * a or height < prm.min_height_atr * a:
         return None
+    if prm.pct_checks and (abs(h1.price - h2.price) / top > 0.03 or height / top < 0.03
+                           or height < 2 * a):
+        return None
     width = h2.idx - h1.idx
     if not _came_from_below(low, h1.idx, width, nl.price):
         return None
@@ -127,6 +150,9 @@ def double_bottom(pv: list[Pivot], arr: Arrays, prm: Params) -> Candidate | None
     bottom = min(l1.price, l2.price)
     height = nl.price - bottom
     if abs(l1.price - l2.price) > prm.equal_tol_atr * a or height < prm.min_height_atr * a:
+        return None
+    if prm.pct_checks and (abs(l1.price - l2.price) / bottom > 0.03 or height / nl.price < 0.03
+                           or height < 2 * a):
         return None
     width = l2.idx - l1.idx
     if not _came_from_above(high, l1.idx, width, nl.price):
@@ -174,9 +200,13 @@ def head_shoulders(pv: list[Pivot], arr: Arrays, prm: Params) -> Candidate | Non
     width = rs.idx - ls.idx
     if not _came_from_below(low, ls.idx, width, min(n1.price, n2.price)):
         return None
+    trigger = neck
+    if prm.armpit_trigger and neck.slope < 0:   # sloping down: break at the right armpit
+        trigger = Line(0.0, n2.price)
     return Candidate(
         kind="head_shoulders", side="short", label="reversal", pivots=pv,
-        lines={"neckline": neck}, trigger=neck, measure=height,
+        lines={"neckline": neck, **({"armpit": trigger} if trigger is not neck else {})},
+        trigger=trigger, measure=height,
         stop=rs.price + prm.stop_buffer_atr * a,
         invalid_above=head.price, invalid_below=None,
         expire_idx=_expire(pv, prm),
@@ -205,9 +235,13 @@ def inverse_head_shoulders(pv: list[Pivot], arr: Arrays, prm: Params) -> Candida
     width = rs.idx - ls.idx
     if not _came_from_above(high, ls.idx, width, max(n1.price, n2.price)):
         return None
+    trigger = neck
+    if prm.armpit_trigger and neck.slope > 0:   # sloping up: break at the right armpit
+        trigger = Line(0.0, n2.price)
     return Candidate(
         kind="inverse_head_shoulders", side="long", label="reversal", pivots=pv,
-        lines={"neckline": neck}, trigger=neck, measure=height,
+        lines={"neckline": neck, **({"armpit": trigger} if trigger is not neck else {})},
+        trigger=trigger, measure=height,
         stop=rs.price - prm.stop_buffer_atr * a,
         invalid_above=None, invalid_below=head.price,
         expire_idx=_expire(pv, prm),
@@ -292,7 +326,7 @@ def wedge(pv: list[Pivot], arr: Arrays, prm: Params) -> Candidate | None:
 
 
 def rectangle(pv: list[Pivot], arr: Arrays, prm: Params) -> Candidate | None:
-    if len(pv) < 4 or not _width_ok(pv, prm):
+    if len(pv) < (5 if prm.strict_touches else 4) or not _width_ok(pv, prm):
         return None
     high, low, _, atr = arr
     a = atr[pv[-1].idx]

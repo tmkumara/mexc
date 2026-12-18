@@ -92,8 +92,19 @@ def coin_daily_trend(conn, symbol: str, times_close: np.ndarray) -> tuple[np.nda
     return out[0], out[1]
 
 
-def collect(conn) -> pd.DataFrame:
-    prm = Params()
+VARIANTS = {
+    "base": Params(),
+    "adj_targets": Params(adjusted_targets=True),
+    "strict_touches": Params(strict_touches=True),
+    "armpit": Params(armpit_trigger=True),
+    "pct_checks": Params(pct_checks=True),
+    "multiscale": Params(pivot_scales=(3, 5, 8)),
+}
+YEAR = 6 * 365  # 4h bars in a year
+
+
+def collect(conn, prm: Params | None = None) -> pd.DataFrame:
+    prm = prm or Params()
     syms = [r[0] for r in conn.execute("SELECT DISTINCT symbol FROM candles WHERE timeframe='4h'")]
     rows = []
     for s in syms:
@@ -105,14 +116,16 @@ def collect(conn) -> pd.DataFrame:
         times = arr["times"]
         r = rsi(df["close"]).to_numpy()
         dtrend, dtrend200 = coin_daily_trend(conn, s, times + H4)
-        tracker = PivotTracker(high, low, atr, engine.PIVOT_LEFT, engine.PIVOT_RIGHT)
+        trackers = [PivotTracker(high, low, atr, w, w) for w in prm.pivot_scales]
         pending, done, version = {}, set(), -1
         n = len(close)
         for t in range(30, n - 1):
-            tracker.advance(t)
-            if tracker.version != version:
-                version = tracker.version
-                for m in engine.detect(arrays=arr, as_of=t, prm=prm, pivots=tracker.pivots):
+            for tr in trackers:
+                tr.advance(t)
+            v = sum(tr.version for tr in trackers)
+            if v != version:
+                version = v
+                for m in engine.detect(arrays=arr, as_of=t, prm=prm, pivots=[tr.pivots for tr in trackers]):
                     k = m.key()
                     if k not in done and k not in pending:
                         pending[k] = m.cand
@@ -128,6 +141,17 @@ def collect(conn) -> pd.DataFrame:
                 lo = max(0, t - 20)
                 c = m.cand
                 trig_line = c.trigger
+                s0, w = c.start_idx, max(c.end_idx - c.start_idx, 10)
+                lb = max(0, s0 - w)
+                p0 = c.pivots[0].price
+                prior_up = (p0 - low[lb:s0 + 1].min()) / atr[t] if s0 > lb else 0.0
+                prior_down = (high[lb:s0 + 1].max() - p0) / atr[t] if s0 > lb else 0.0
+                hs = [p.price for p in c.pivots if p.kind == "H"]
+                ls_ = [p.price for p in c.pivots if p.kind == "L"]
+                bust = max(hs) if m.side == "short" else min(ls_)
+                height = (max(hs) - min(ls_)) if hs and ls_ else c.measure
+                y0 = max(0, t - YEAR)
+                ylo, yhi = low[y0:t + 1].min(), high[y0:t + 1].max()
                 rows.append(dict(
                     symbol=s, t=int(times[t]), kind=m.kind, side=m.side, label=c.label,
                     score=m.score, entry=close[t], stop=m.stop, target=m.target,
@@ -136,6 +160,8 @@ def collect(conn) -> pd.DataFrame:
                     vol_ratio=m.score_parts.get("breakout_volume_ratio") or 0.0,
                     rsi=r[t], rsi_min20=np.nanmin(r[lo:t + 1]), rsi_max20=np.nanmax(r[lo:t + 1]),
                     coin_d1=dtrend[t], coin_d1_200=dtrend200[t],
+                    prior_up=prior_up, prior_down=prior_down, height_atr=height / atr[t],
+                    bust_level=bust, yr_pos=(close[t] - ylo) / (yhi - ylo) if yhi > ylo else 0.5,
                     # future trigger-line values for retest entries
                     fut_line=np.array([trig_line.at(j) for j in range(t + 1, j1)]),
                     fut_high=high[t + 1:j1].copy(), fut_low=low[t + 1:j1].copy(),
@@ -146,10 +172,15 @@ def collect(conn) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
+    import sys
+
+    names = sys.argv[1:] or ["base"]
     conn = db.connect("data/history.db")
     ctx = market_context(conn)
-    ev = collect(conn)
-    ev = ev.join(ctx, on="t")
-    ev.to_pickle("data/events.pkl")
-    print(len(ev), "events")
+    for name in names:
+        ev = collect(conn, VARIANTS[name]).join(ctx, on="t")
+        ev.to_pickle(f"data/events_{name}.pkl")
+        if name == "base":
+            ev.to_pickle("data/events.pkl")
+        print(name, len(ev), "events")
     print(ev[["breadth", "btc_trend_4h", "btc_trend_1d", "coin_d1", "coin_d1_200", "btc_d1_200", "btc_weekly", "breadth_d1"]].describe().T.round(2))

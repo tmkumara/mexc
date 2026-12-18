@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from app.indicators import atr as atr_fn
-from app.patterns.detectors import DETECTORS, Candidate, Params
+from app.patterns.detectors import DETECTORS, TARGET_FACTOR, Candidate, Params
 from app.patterns.geometry import find_pivots
 
 PIVOT_LEFT = 3
@@ -70,13 +70,22 @@ def detect(
     n = len(arr["close"])
     t = n - 1 if as_of is None else as_of
     if pivots is None:
-        pivots = find_pivots(arr["high"], arr["low"], arr["atr"], upto=t,
-                             left=PIVOT_LEFT, right=PIVOT_RIGHT)
-    if len(pivots) < 3:
-        return []
-    hl = (arr["high"], arr["low"], arr["close"], arr["atr"])
-
+        pivot_sets = [find_pivots(arr["high"], arr["low"], arr["atr"], upto=t, left=w, right=w)
+                      for w in prm.pivot_scales]
+    elif pivots and isinstance(pivots[0], list):
+        pivot_sets = pivots
+    else:
+        pivot_sets = [pivots]
     found: dict[tuple, PatternMatch] = {}
+    for pv in pivot_sets:
+        _detect_on(pv, arr, t, prm, found)
+    return _dedupe(list(found.values()))
+
+
+def _detect_on(pivots, arr: dict, t: int, prm: Params, found: dict) -> None:
+    if len(pivots) < 3:
+        return
+    hl = (arr["high"], arr["low"], arr["close"], arr["atr"])
     for end in (len(pivots) - 1, len(pivots) - 2):
         if end < 2:
             continue
@@ -98,7 +107,6 @@ def detect(
                 k = m.key()
                 if k not in found or m.score > found[k].score:
                     found[k] = m
-    return _dedupe(list(found.values()))
 
 
 def _track(c: Candidate, arr: dict, t: int, prm: Params) -> PatternMatch | None:
@@ -122,18 +130,19 @@ def _track(c: Candidate, arr: dict, t: int, prm: Params) -> PatternMatch | None:
         if broke:
             m = PatternMatch(c, "broken_out", breakout_idx=j, breakout_close=float(cj),
                              trigger_level=float(level), stop=float(c.stop))
-            m.target = float(_target(c, level))
+            m.target = float(_target(c, level, prm))
             return m
         if j >= c.expire_idx:
             return PatternMatch(c, "expired")
     return PatternMatch(c, "forming", stop=float(c.stop), trigger_level=float(c.trigger.at(t)),
-                        target=float(_target(c, c.trigger.at(t))))
+                        target=float(_target(c, c.trigger.at(t), prm)))
 
 
-def _target(c: Candidate, level: float) -> float:
+def _target(c: Candidate, level: float, prm: Params | None = None) -> float:
     if "target_price" in c.extra:          # wedges: back to where the wedge started
         return c.extra["target_price"]
-    return level + c.measure if c.side == "long" else level - c.measure
+    f = TARGET_FACTOR.get(c.kind, 1.0) if prm is not None and prm.adjusted_targets else 1.0
+    return level + f * c.measure if c.side == "long" else level - f * c.measure
 
 
 def _score(m: PatternMatch, arr: dict) -> None:
