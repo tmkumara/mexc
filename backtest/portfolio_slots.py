@@ -83,6 +83,12 @@ def run(tr, slots, risk, mode, min_p=0.0):
     return pd.DataFrame(taken), pd.DataFrame(curve, columns=["t", "equity"])
 
 
+def yearly(c: pd.DataFrame) -> str:
+    y = c.set_index(pd.to_datetime(c.t, unit="s")).equity.resample("YE").last().dropna()
+    prev = y.shift().fillna(1.0)
+    return " ".join(f"{k.year}:{v:+.0%}" for k, v in (y / prev - 1).items())
+
+
 def main() -> None:
     pd.set_option("display.width", 220)
     tr = trades()
@@ -100,7 +106,8 @@ def main() -> None:
                 rows.append(dict(sources="+".join(srcs), pick=mode if mode == "first" else f"model p>={min_p}",
                                  risk=f"{risk:.0%}", trades=len(tk), win=round(100 * (tk.r > 0).mean(), 1),
                                  avg_R=round(tk.r.mean(), 3), per_year=f"{f ** (1 / yrs) - 1:.0%}",
-                                 total=f"{f - 1:.0%}", max_dd=f"{((pk - c.equity) / pk).max():.0%}"))
+                                 total=f"{f - 1:.0%}", max_dd=f"{((pk - c.equity) / pk).max():.0%}",
+                                 by_year=yearly(c)))
     res = pd.DataFrame(rows)
     print(res.to_string(index=False))
     res.to_csv("backtest/reports/portfolio_3slots.csv", index=False)
