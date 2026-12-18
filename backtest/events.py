@@ -52,17 +52,44 @@ def market_context(conn) -> pd.DataFrame:
     # A daily candle is known once closed: shift its time to its close.
     td.index = td.index + D1
     ctx["btc_trend_1d"] = td.reindex(ctx.index + H4, method="ffill").to_numpy()
+
+    # Long-term: BTC vs daily EMA200, BTC weekly direction, daily market breadth.
+    when = ctx.index + H4  # moment the 4h candle closes
+    e200 = ema(btc_d, 200)
+    above200 = pd.Series(np.where(e200.isna(), 0, np.where(btc_d > e200, 1, -1)), index=btc_d.index + D1)
+    ctx["btc_d1_200"] = above200.reindex(when, method="ffill").fillna(0).to_numpy()
+    wk = btc_d.copy()
+    wk.index = pd.to_datetime(wk.index + D1, unit="s")
+    wk = wk.resample("W-MON", label="right", closed="left").last().dropna()
+    e21 = ema(wk, 21)
+    wtrend = np.where(e21.isna(), 0, np.where((wk > e21) & (e21.diff() > 0), 1,
+                                              np.where((wk < e21) & (e21.diff() < 0), -1, 0)))
+    wtrend = pd.Series(wtrend, index=wk.index.as_unit("s").asi8)
+    ctx["btc_weekly"] = wtrend.reindex(when, method="ffill").fillna(0).to_numpy()
+    above = {}
+    for s in syms:
+        d = db.load_candles(conn, s, "1d", limit=100_000)["close"]
+        if len(d) >= 60:
+            e50 = ema(d, 50)
+            above[s] = pd.Series(np.where(e50.isna(), np.nan, (d > e50).astype(float)), index=d.index + D1)
+    A = pd.DataFrame(above).sort_index()
+    breadth_d = A.mean(axis=1)
+    ctx["breadth_d1"] = breadth_d.reindex(when, method="ffill").to_numpy()
     return ctx
 
 
-def coin_daily_trend(conn, symbol: str, times_close: np.ndarray) -> np.ndarray:
+def coin_daily_trend(conn, symbol: str, times_close: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Coin close vs daily EMA50 and vs daily EMA200 (+1 above, -1 below, 0 unknown)."""
     d = db.load_candles(conn, symbol, "1d", limit=100_000)["close"]
     if len(d) < 60:
-        return np.zeros(len(times_close))
-    c = d.copy()
-    e50 = ema(c, 50)
-    tr = pd.Series(np.where(c > e50, 1, -1), index=c.index + D1)
-    return tr.reindex(times_close, method="ffill").fillna(0).to_numpy()
+        z = np.zeros(len(times_close))
+        return z, z
+    out = []
+    for n in (50, 200):
+        e = ema(d, n)
+        tr = pd.Series(np.where(e.isna(), 0, np.where(d > e, 1, -1)), index=d.index + D1)
+        out.append(tr.reindex(times_close, method="ffill").fillna(0).to_numpy())
+    return out[0], out[1]
 
 
 def collect(conn) -> pd.DataFrame:
@@ -77,7 +104,7 @@ def collect(conn) -> pd.DataFrame:
         high, low, close, atr = arr["high"], arr["low"], arr["close"], arr["atr"]
         times = arr["times"]
         r = rsi(df["close"]).to_numpy()
-        dtrend = coin_daily_trend(conn, s, times + H4)
+        dtrend, dtrend200 = coin_daily_trend(conn, s, times + H4)
         tracker = PivotTracker(high, low, atr, engine.PIVOT_LEFT, engine.PIVOT_RIGHT)
         pending, done, version = {}, set(), -1
         n = len(close)
@@ -108,7 +135,7 @@ def collect(conn) -> pd.DataFrame:
                     width=c.end_idx - c.start_idx,
                     vol_ratio=m.score_parts.get("breakout_volume_ratio") or 0.0,
                     rsi=r[t], rsi_min20=np.nanmin(r[lo:t + 1]), rsi_max20=np.nanmax(r[lo:t + 1]),
-                    coin_d1=dtrend[t],
+                    coin_d1=dtrend[t], coin_d1_200=dtrend200[t],
                     # future trigger-line values for retest entries
                     fut_line=np.array([trig_line.at(j) for j in range(t + 1, j1)]),
                     fut_high=high[t + 1:j1].copy(), fut_low=low[t + 1:j1].copy(),
@@ -125,4 +152,4 @@ if __name__ == "__main__":
     ev = ev.join(ctx, on="t")
     ev.to_pickle("data/events.pkl")
     print(len(ev), "events")
-    print(ev[["breadth", "btc_trend_4h", "btc_trend_1d", "coin_d1"]].describe().T)
+    print(ev[["breadth", "btc_trend_4h", "btc_trend_1d", "coin_d1", "coin_d1_200", "btc_d1_200", "btc_weekly", "breadth_d1"]].describe().T.round(2))

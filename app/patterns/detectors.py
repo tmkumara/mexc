@@ -1,5 +1,12 @@
 """The 10 chart patterns, as rules over alternating pivots.
 
+Stops and targets follow the textbook rules (as in the reference sheet):
+double top/bottom: stop beyond the tops/bottoms, target = height from neckline;
+head and shoulders: stop beyond the right shoulder, target = head-to-neckline
+height; wedges: stop beyond the last swing, target = start of the wedge;
+rectangles: stop beyond the opposite side, target = range height; pennants:
+stop beyond the pennant's last swing, target = pole length from the breakout.
+
 Each detector looks at a run of consecutive pivots and, if the shape fits,
 returns a `Candidate`: its lines, the breakout (trigger) line, the target
 measure, the stop, and the level that kills the pattern before a breakout.
@@ -104,7 +111,7 @@ def double_top(pv: list[Pivot], arr: Arrays, prm: Params) -> Candidate | None:
         kind="double_top", side="short", label="reversal", pivots=pv,
         lines={"neckline": neck, "tops": Line.through(h1, h2)},
         trigger=neck, measure=height,
-        stop=h2.price + prm.stop_buffer_atr * a,
+        stop=top + prm.stop_buffer_atr * a,
         invalid_above=top + prm.equal_tol_atr * a, invalid_below=None,
         expire_idx=_expire(pv, prm),
         symmetry=_pair_symmetry(h1, nl, h2, a, prm),
@@ -129,7 +136,7 @@ def double_bottom(pv: list[Pivot], arr: Arrays, prm: Params) -> Candidate | None
         kind="double_bottom", side="long", label="reversal", pivots=pv,
         lines={"neckline": neck, "bottoms": Line.through(l1, l2)},
         trigger=neck, measure=height,
-        stop=l2.price - prm.stop_buffer_atr * a,
+        stop=bottom - prm.stop_buffer_atr * a,
         invalid_above=None, invalid_below=bottom - prm.equal_tol_atr * a,
         expire_idx=_expire(pv, prm),
         symmetry=_pair_symmetry(l1, nl, l2, a, prm),
@@ -302,17 +309,16 @@ def rectangle(pv: list[Pivot], arr: Arrays, prm: Params) -> Candidate | None:
         return None
     s, w = pv[0].idx, pv[-1].idx - pv[0].idx
     upper, lower = Line(0.0, top), Line(0.0, bottom)
-    mid = (top + bottom) / 2
     q = 1 - max(np.ptp(hp), np.ptp(lp)) / (prm.equal_tol_atr * a)
     common = dict(pivots=pv, lines={"upper": upper, "lower": lower}, measure=height,
                   expire_idx=_expire(pv, prm), symmetry=_touch_balance(highs, lows), line_fit=float(q))
     if _came_from_below(low, s, w, bottom - 0.5 * height):
         return Candidate(kind="bullish_rectangle", side="long", label="continuation",
-                         trigger=upper, stop=mid - prm.stop_buffer_atr * a,
+                         trigger=upper, stop=bottom - prm.stop_buffer_atr * a,
                          invalid_above=None, invalid_below=bottom - prm.break_atr * a, **common)
     if _came_from_above(high, s, w, top + 0.5 * height):
         return Candidate(kind="bearish_rectangle", side="short", label="continuation",
-                         trigger=lower, stop=mid + prm.stop_buffer_atr * a,
+                         trigger=lower, stop=top + prm.stop_buffer_atr * a,
                          invalid_above=top + prm.break_atr * a, invalid_below=None, **common)
     return None
 

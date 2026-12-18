@@ -1,0 +1,50 @@
+8018 breakouts. older: before 2026-05-18
+
+== All patterns together, textbook stop/target ==
+ entry                 filter  min_rr  n_old  win_old  avgR_old  totR_old  dd_old  n_new  win_new  avgR_new  totR_new  dd_new
+retest     longterm_all+btc4h     0.0    416     52.9     0.146      60.8    37.7    490     51.6     0.210     103.1    44.2
+retest             btc_ema200     0.0    732     51.4     0.141     103.5    49.8    795     45.8     0.057      45.0   118.6
+retest      btc_ema200+weekly     0.0    698     51.3     0.137      95.8    52.8    783     46.1     0.068      53.3   108.8
+retest btc_ema200+coin_ema200     0.0    598     50.3     0.130      77.8    34.3    615     47.3     0.105      64.7    85.1
+ close                  btc4h     1.5   1187     36.6     0.095     112.2    51.8    805     34.7     0.039      31.6    57.4
+ close                  btc4h     2.0    946     34.2     0.094      89.3    41.7    623     33.4     0.077      48.2    43.8
+retest           longterm_all     0.0    455     50.5     0.087      39.7    39.8    516     51.0     0.202     104.2    43.1
+ close                  btc4h     1.0   1555     39.5     0.082     127.4    60.6   1041     36.7     0.032      32.9    65.5
+ close      btc_ema200+weekly     1.5    498     40.6     0.073      36.3    49.7    587     35.6     0.079      46.5    73.1
+ close             btc_ema200     1.5    512     41.0     0.072      36.7    50.7    605     34.5     0.048      28.8    74.1
+ close      btc_ema200+weekly     0.0   1473     51.5     0.064      93.7    87.4   1582     50.8     0.084     132.9   135.0
+ close             btc_ema200     0.0   1530     51.6     0.063      95.9    87.4   1610     50.2     0.073     116.8   135.0
+ close      btc_ema200+weekly     1.0    672     43.5     0.062      41.5    58.8    748     37.4     0.058      43.4    93.2
+ close      btc_ema200+weekly     2.0    391     38.6     0.060      23.3    35.1    475     34.7     0.106      50.6    59.1
+ close             btc_ema200     1.0    697     43.6     0.057      40.0    58.8    769     36.7     0.035      27.0    91.8
+ close            coin_ema200     2.0   1003     34.8     0.055      55.2    42.4    541     38.1     0.176      95.1    33.9
+ close             btc_ema200     2.0    401     38.9     0.054      21.8    35.1    492     33.5     0.069      33.9    60.1
+ close     longterm_all+btc4h     0.0    882     51.9     0.054      47.8    65.6    975     54.2     0.141     137.1    45.3
+ close             btc_weekly     1.0   1352     40.7     0.051      69.1    74.0    765     36.9     0.045      34.2   100.4
+ close            coin_ema200     1.0   1629     39.8     0.049      79.8    51.9    864     39.9     0.112      96.9    52.0
+
+== Per pattern, no filter, breakout entry ==
+                  kind  n_old  win_old  avgR_old  totR_old  dd_old  n_new  win_new  avgR_new  totR_new  dd_new
+       bearish_pennant    178     39.9     0.005       0.9    24.0    130     49.2     0.291      37.8    15.5
+     bearish_rectangle    312     59.9     0.086      26.8     9.7    196     68.9     0.177      34.8    14.2
+       bullish_pennant     67     35.8     0.163      10.9     8.2     44     34.1    -0.038      -1.7    11.9
+     bullish_rectangle    259     56.0    -0.025      -6.4    24.6    168     53.6    -0.048      -8.0    11.2
+         double_bottom    596     54.0    -0.028     -16.7    41.8    399     53.6    -0.079     -31.5    44.6
+            double_top    610     59.8     0.059      36.2    26.7    452     68.8     0.187      84.5    10.5
+         falling_wedge   1263     36.3     0.012      15.2   120.4    856     35.7    -0.024     -20.3   138.7
+        head_shoulders    231     54.5     0.095      22.0    23.1    133     47.4    -0.114     -15.1    23.1
+inverse_head_shoulders    256     42.2    -0.075     -19.3    32.7    188     36.7    -0.207     -39.0    43.2
+          rising_wedge   1000     44.4     0.008       8.2    80.4    627     46.9     0.123      77.2    33.3
+
+== Per pattern, retest entry, long-term filter + BTC 4h ==
+                  kind  n_old  win_old  avgR_old  totR_old  dd_old  n_new  win_new  avgR_new  totR_new  dd_new
+       bearish_pennant     27     51.9     0.673      18.2     4.5     43     46.5     1.029      44.2    11.3
+     bearish_rectangle     75     72.0     0.330      24.8     3.1     55     65.5     0.180       9.9     4.7
+       bullish_pennant      3     33.3    -0.301      -0.9     1.0      9     11.1    -0.854      -7.7     8.7
+     bullish_rectangle     17     52.9    -0.006      -0.1     3.4     20     30.0    -0.275      -5.5     7.0
+         double_bottom     20     50.0    -0.115      -2.3     5.9     41     43.9    -0.142      -5.8     9.9
+            double_top    109     56.0     0.067       7.3     8.4    133     74.4     0.352      46.9     6.1
+         falling_wedge      8     25.0    -0.484      -3.9     4.1     39     43.6     0.346      13.5     8.2
+        head_shoulders     37     67.6     0.469      17.3     6.9     29     34.5    -0.268      -7.8    14.1
+inverse_head_shoulders     13     15.4    -0.691      -9.0     8.0     15     33.3    -0.283      -4.2     6.4
+          rising_wedge    107     39.3     0.088       9.4    17.2    106     38.7     0.185      19.6    25.7

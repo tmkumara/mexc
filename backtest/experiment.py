@@ -38,8 +38,8 @@ def simulate(ev: pd.DataFrame, entry_mode: str, stop_mode, tp_mode) -> np.ndarra
         measure = abs(e.target - e.trigger)
         stop = e.stop if stop_mode == "pattern" else entry - sgn * stop_mode * e.atr
         risk = (entry - stop) * sgn
-        if risk <= 0:
-            continue
+        if risk < 0.3 * e.atr:
+            continue  # stop too tight to trade (fill already next to the stop)
         kind, val = tp_mode
         tp = entry + sgn * (val * measure if kind == "m" else val * e.atr)
         reward = (tp - entry) * sgn
