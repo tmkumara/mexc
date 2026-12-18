@@ -27,3 +27,14 @@ Open validations: historical pagination/time semantics, sustained WS and subscri
 
 TASK-0001: DONE. Baseline commit eb9c0af6d3a722b715b8b25b41c41ad60bebb8e8 verified locally and remotely.
 TASK-0002: ACCEPTED_PENDING_GIT. Python 3.12.10, editable package 0.1.0, strict YAML settings, JSON logging, CLI and 17 foundation tests verified. Scanner runtime not implemented.
+
+## TASK-0003 market data acceptance
+
+2026-12-18: TASK-0002 DONE; verified commit 25515f7c9c6fd988ef732d7ffec869ab382937dd.
+TASK-0003: ACCEPTED_PENDING_GIT (market data baseline).
+Evidence: 127 tests passed with warnings treated as errors; pip check passed.
+Live: 1170 contracts, 1109 eligible and joined, 9 quarantined tickers.
+BTC, ETH and SOL: 1999 eligible candles each, common open 2026-12-18 12:00 UTC; process-local deduplication passed.
+BTC historical pagination: 2500 continuous candles. WebSocket live subscription baseline and controlled reconnect/resubscription passed.
+Outstanding: direct WS/REST OHLCV comparison, actual close-boundary transition, sustained live stability, subscription limits, persistent deduplication, automatic scheduling, global rate coordination, Linux validation and newly listed history handling. No production readiness claim.
+Next: TASK-0004 SQLite storage after Git closure.

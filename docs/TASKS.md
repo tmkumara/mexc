@@ -10,8 +10,8 @@ Phase 07: PT-DEV-01 geometry; 02 double; 03 shoulders; 04 rectangles; 05 triangl
 ## Phase task register (pending decomposition into atomic implementation tasks)
 | ID | Phase | Deliverable / acceptance focus | Dependency | Status |
 |---|---|---|---|---|
-| TASK-0002 | 00 | Package skeleton, configuration, logging, CLI and smoke tests | TASK-0001 | PENDING |
-| TASK-0003 | 01 | REST contracts, pagination and candle integrity; WS merge/reconnect; close reconciliation | TASK-0002 | PENDING |
+| TASK-0002 | 00 | Package skeleton, configuration, logging, CLI and smoke tests | TASK-0001 | DONE |
+| TASK-0003 | 01 | REST contracts, pagination and candle integrity; WS merge/reconnect; close reconciliation | TASK-0002 | ACCEPTED_PENDING_GIT |
 | TASK-0004 | 02 | Schema migrations, repositories, serialized writer, backup/restore and retention | TASK-0003 | PENDING |
 | TASK-0005 | 03 | Classification, dynamic universe, liquidity and point-in-time snapshots | TASK-0004 | PENDING |
 | TASK-0006 | 04 | Wilder RSI/ATR reference tests and heatmap data | TASK-0005 | PENDING |
@@ -40,3 +40,14 @@ TASK-0002 remains pending until TASK-0001 closure.
 
 TASK-0001 is DONE (verified baseline commit eb9c0af).
 TASK-0002: ACCEPTED_PENDING_GIT. Steps 01-08 verified; documentation and dependency baseline prepared. Closure requires commit and remote verification.
+
+## TASK-0003 market data acceptance
+
+2026-12-18: TASK-0002 DONE; verified commit 25515f7c9c6fd988ef732d7ffec869ab382937dd.
+TASK-0003: ACCEPTED_PENDING_GIT (market data baseline).
+Evidence: 127 tests passed with warnings treated as errors; pip check passed.
+Live: 1170 contracts, 1109 eligible and joined, 9 quarantined tickers.
+BTC, ETH and SOL: 1999 eligible candles each, common open 2026-12-18 12:00 UTC; process-local deduplication passed.
+BTC historical pagination: 2500 continuous candles. WebSocket live subscription baseline and controlled reconnect/resubscription passed.
+Outstanding: direct WS/REST OHLCV comparison, actual close-boundary transition, sustained live stability, subscription limits, persistent deduplication, automatic scheduling, global rate coordination, Linux validation and newly listed history handling. No production readiness claim.
+Next: TASK-0004 SQLite storage after Git closure.

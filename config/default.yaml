@@ -5,5 +5,15 @@ market:
   exchange: MEXC
   timeframe: 4h
   rest_base_url: https://api.mexc.com
+  requests_per_second: 5
+  request_timeout_seconds: 10
+  close_verification_delay_seconds: 30
+  websocket:
+    url: wss://contract.mexc.com/edge
+    heartbeat_seconds: 15
+    pong_timeout_seconds: 10
+    connect_timeout_seconds: 10
+    reconnect_initial_seconds: 1
+    reconnect_max_seconds: 60
 storage:
   directory: data
