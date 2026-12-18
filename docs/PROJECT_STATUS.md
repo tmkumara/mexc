@@ -47,3 +47,7 @@ TASK-0004 accepted locally and pushed at c6c3b63 (146 tests); deferred items rem
 
 ## TASK-0005 bounded baseline acceptance
 Live evidence: 1170 unique contracts; 290 provisional crypto, 586 non-crypto, 294 review; 264 full, 58 liquid, zero history request errors, BTC full/liquid, zero priority. Temporary SQLite snapshot replay passed. Configuration regression tests passed. Status: ACCEPTED_PENDING_GIT for bounded baseline only. Unknown contracts remain excluded; classification accuracy, priority runtime, persistent candle acquisition, scheduling and close-boundary consistency remain open. No production readiness claim. TASK-0006 may begin after verified Git closure of this baseline.
+
+## TASK-0006 progress
+TASK-0005: Git closure verified at d5127eb5f123705be7c6bcf3ae47b39283a32c3a; bounded baseline, 163 tests. Unknown classifications, priority runtime and persistent acquisition remain open.
+TASK-0006: IN_PROGRESS, indicator baseline regression passed; review output/task-0006-indicator-acceptance.txt. Wilder RSI14, ATR14, changes, zones, relative volume, breadth and heatmap point preparation implemented. Flat RSI=50; ATR seed uses 14 true ranges with previous close; relative volume uses preceding 20 bars. Missing OI omitted. Historical OI changes, live multi-symbol integration, historical dataset acceptance, scheduling and production readiness remain open.
