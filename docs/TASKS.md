@@ -1,0 +1,37 @@
+# Tasks
+
+TASK-0001: documentation and environment. IN_PROGRESS. Dependencies: approved planning. Acceptance: 16 docs, gitignore, consistency review, clean intended staging, commit/push verification. Evidence: Python 3.12.10, pip 25.0.1, SQLite 3.49.1, isolated .venv verified.
+
+Next TASK-0002: package skeleton, configuration, logging, CLI, test setup; pending TASK-0001. Acceptance: installable package, config validation, smoke tests, no secrets. Subsequent phase tasks must be decomposed before implementation with dependencies, deliverables, acceptance, evidence and commit.
+
+Phase 07: PT-DEV-01 geometry; 02 double; 03 shoulders; 04 rectangles; 05 triangles; 06 wedges; 07 pennants; 08 context; 09 lifecycle/dedup; 10 combined validation. Each engine requires synthetic and historical visual tests. All pending.
+
+<!-- planning-supplement-v1 -->
+## Phase task register (pending decomposition into atomic implementation tasks)
+| ID | Phase | Deliverable / acceptance focus | Dependency | Status |
+|---|---|---|---|---|
+| TASK-0002 | 00 | Package skeleton, configuration, logging, CLI and smoke tests | TASK-0001 | PENDING |
+| TASK-0003 | 01 | REST contracts, pagination and candle integrity; WS merge/reconnect; close reconciliation | TASK-0002 | PENDING |
+| TASK-0004 | 02 | Schema migrations, repositories, serialized writer, backup/restore and retention | TASK-0003 | PENDING |
+| TASK-0005 | 03 | Classification, dynamic universe, liquidity and point-in-time snapshots | TASK-0004 | PENDING |
+| TASK-0006 | 04 | Wilder RSI/ATR reference tests and heatmap data | TASK-0005 | PENDING |
+| TASK-0007 | 05 | BTC context, breadth, correlation and relative strength | TASK-0006 | PENDING |
+| TASK-0008 | 06 | Confirmed pivots, trend, BOS/CHoCH and replay tests | TASK-0007 | PENDING |
+| TASK-0009 | 07 | PT-DEV-01 through PT-DEV-10 as defined above | TASK-0008 | PENDING |
+| TASK-0010 | 08 | Factor scoring, coverage, conflict and ranking tests | TASK-0009 | PENDING |
+| TASK-0011 | 09 | Persistent candidate lifecycle, restart and deduplication | TASK-0010 | PENDING |
+| TASK-0012 | 10 | Projections, virtual signal lifecycle and outcome ordering | TASK-0011 | PENDING |
+| TASK-0013 | 11 | Authenticated API, dashboard pages and security tests | TASK-0012 | PENDING |
+| TASK-0014 | 12 | Telegram outbox, private delivery and retry tests | TASK-0013 | PENDING |
+| TASK-0015 | 13 | Dataset manifests, chronological experiments and holdout | TASK-0014 | PENDING |
+| TASK-0016 | 14 | Performance, security, recovery and 30-day shadow acceptance | TASK-0015 | PENDING |
+| TASK-0017 | 15 | Approved main replacement, versioned release and separately approved migration | TASK-0016 | PENDING |
+Each task must record objective, dependencies, deliverables, explicit tests, actual evidence, commit and status before closure. Phase 07 retains its ten detector subtasks. No task beyond TASK-0001 is authorized by this documentation update.
+
+## TASK-0001 acceptance record
+
+Status: ACCEPTED_PENDING_GIT
+Documentation and environment acceptance checks passed.
+All 18 intended files staged and whitespace check passed.
+Final closure requires successful commit and remote verification.
+TASK-0002 remains pending until TASK-0001 closure.

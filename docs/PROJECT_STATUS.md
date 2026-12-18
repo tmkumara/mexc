@@ -1,0 +1,24 @@
+# Project Status
+
+2026-12-18: planning 13/13 approved. Milestones 4/9 complete (not software progress). PHASE-00 TASK-0001 active. Branch feature/market-scanner-v1 baseline 163373f. Python 3.12.10, pip 25.0.1, SQLite 3.49.1 and isolated .venv verified. Documentation creation/review and commit pending verification. Next: review all docs and Git status, then commit approved docs only. No application implementation or production changes.
+
+Open validations: historical pagination/time semantics, sustained WS and subscription limits, crypto classification, historical OI/spread/funding, precise algorithm rules, missing evidence scoring, retention scope, VPS resources, runtime security patch level. All research thresholds unvalidated.
+
+<!-- planning-supplement-v1 -->
+## Latest local evidence
+2026-12-18: all 16 documentation files plus .gitignore created; .venv and /output/ ignored. Review export 21488 bytes received. Detailed specification supplement prepared; local application and consistency verification pending. TASK-0001 remains IN_PROGRESS; no commit or push yet.
+
+## TASK-0001 acceptance evidence
+
+2026-12-18:
+- All 16 documentation files created and reviewed.
+- Planning baseline coverage: 13/13 sections.
+- Mandatory rules: 20/20.
+- Pattern contexts: 15/15.
+- Implementation phases: 16.
+- Python and isolated virtual environment verified.
+- .venv and output directories excluded from Git.
+- Cross-platform line endings configured.
+- Git whitespace check passed.
+- Documentation acceptance complete; commit/push verification pending.
+- Next task: TASK-0002, Python project skeleton.
