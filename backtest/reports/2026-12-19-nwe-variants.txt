@@ -1,0 +1,12 @@
+                                          variant  n_old  win_old  R_old  totR_old  n_new  win_new  R_new  totR_new  dd_new
+                                      FINAL rules    289     55.4  0.240      69.3    319     53.6  0.281      89.5    53.2
+FINAL + Gaussian NWE slope + room (previous best)    214     58.9  0.314      67.3    199     62.3  0.451      89.8    22.3
+                     FINAL + RQ kernel slope (1D)    236     58.1  0.290      68.4    236     56.8  0.367      86.7    35.7
+              FINAL + RQ kernel slope (1D) + room    216     58.8  0.310      67.0    203     62.1  0.442      89.7    23.3
+               FINAL + RQ/Gaussian crossover (1D)     64     54.7  0.068       4.4     72     44.4 -0.035      -2.5    15.4
+                 FINAL + RQ crossover (1D) + room     57     57.9  0.117       6.7     69     44.9 -0.007      -0.5    14.2
+                    FINAL + price vs RQ line (1D)    231     57.6  0.272      62.9    226     54.4  0.311      70.2    40.2
+                            FINAL + RQ slope (4h)    274     56.6  0.237      65.0    294     54.8  0.256      75.3    49.9
+                        FINAL + RQ crossover (4h)     56     44.6  0.249      13.9     81     43.2  0.199      16.1    19.3
+      FINAL + Gaussian slope + room + RQ slope 4h    205     60.0  0.327      67.0    188     63.3  0.437      82.1    23.0
+      NW only: RQ slope 1D + room (no other gate)    759     44.9  0.028      21.4    517     50.1  0.093      48.1    59.6
