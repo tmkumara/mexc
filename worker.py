@@ -1,10 +1,10 @@
 """Worker process: collects data on candle closes.
 
 Each cycle: refresh the coin universe, collect closed 1h / 4h / 1D candles,
-then run the RSI heatmap (and on 4h closes the watchlist + market breadth
-and the pattern engine on watchlist coins).
-Later phases plug the pattern engine, market gate and Telegram into the same
-schedule.
+run the RSI heatmap, check strong 1h moves, and on 4h closes compute the
+market regime and scan every liquid coin for patterns near their trigger or
+breaking out. New alerts go to Telegram with a chart image (when a token is
+set) and stay in the database for the dashboard.
 
     python worker.py          # run forever on the schedule
     python worker.py --once   # one universe refresh + one collection, then exit
@@ -25,8 +25,11 @@ from app.collectors.candles import collect_candles, refresh_universe
 from app.config import load_settings
 from app.exchanges.mexc import MexcClient
 from app.logging_setup import setup_logging
-from app.patterns import store as pattern_store
-from app.scanner import heatmap_job, watchlist
+from app import regime as regime_mod
+from app import telegram
+from app.alerts import dispatch
+from app.alerts import patterns as pattern_alerts
+from app.scanner import heatmap_job
 
 logger = logging.getLogger("worker")
 
@@ -34,14 +37,28 @@ logger = logging.getLogger("worker")
 HISTORY = {"1h": 300, "4h": None, "1d": 250}
 
 
-async def run_cycle(client, conn, settings, timeframes=("4h", "1h", "1d")) -> None:
+async def run_cycle(client, conn, settings, timeframes=("4h", "1h", "1d"), sender=None) -> None:
     symbols = await refresh_universe(client, conn, settings)
     for tf in timeframes:
         await collect_candles(client, conn, symbols, tf, HISTORY[tf] or settings.candle_history)
     heatmap_job.run(conn, symbols, tuple(timeframes), settings)
+    if "1h" in timeframes:
+        pattern_alerts.scan_moves(conn, symbols, "1h")
     if "4h" in timeframes:
-        targets = watchlist.scan_targets(conn, settings)
-        pattern_store.scan(conn, targets, "4h", settings.candle_history)
+        reg = regime_mod.compute(conn, symbols)
+        logger.info("Regime: %s", reg)
+        # Every liquid coin is scanned; the user verifies alerts on the chart.
+        pattern_alerts.scan(conn, symbols, reg, "4h", settings.candle_history)
+    await dispatch.send_pending(conn, sender)
+
+
+def make_sender(session, settings):
+    if not (settings.telegram_token and settings.telegram_chat_id):
+        return None
+
+    async def send(png: bytes, caption: str) -> None:
+        await telegram.send_photo(session, settings.telegram_token, settings.telegram_chat_id, png, caption)
+    return send
 
 
 async def main(once: bool) -> None:
@@ -57,13 +74,14 @@ async def main(once: bool) -> None:
             requests_per_second=settings.mexc_requests_per_second,
             max_concurrency=settings.mexc_max_concurrency,
         )
-        await run_cycle(client, conn, settings)
+        sender = make_sender(session, settings)
+        await run_cycle(client, conn, settings, sender=sender)
         if once:
             return
 
         async def job(tfs):
             try:
-                await run_cycle(client, conn, settings, tfs)
+                await run_cycle(client, conn, settings, tfs, sender=sender)
             except Exception:
                 logger.exception("cycle %s failed", tfs)
 

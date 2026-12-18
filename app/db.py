@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -137,7 +137,20 @@ CREATE TABLE IF NOT EXISTS news (
 );
 
 CREATE INDEX IF NOT EXISTS idx_signals_status ON signals(status);
+-- Alerts for the user: a pattern near its trigger, a breakout, a strong move.
+CREATE TABLE IF NOT EXISTS alerts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind          TEXT NOT NULL,     -- pattern_near | pattern_breakout | strong_move
+    symbol        TEXT NOT NULL,
+    timeframe     TEXT NOT NULL,
+    dedupe_key    TEXT NOT NULL UNIQUE,
+    payload_json  TEXT NOT NULL,
+    created_at    INTEGER NOT NULL,
+    sent_at       INTEGER
+);
+
 CREATE INDEX IF NOT EXISTS idx_patterns_status ON patterns(status);
+CREATE INDEX IF NOT EXISTS idx_alerts_created ON alerts(created_at);
 CREATE INDEX IF NOT EXISTS idx_news_published ON news(published_at);
 """
 
@@ -289,3 +302,30 @@ def prune_candles(conn: sqlite3.Connection, timeframe: str, keep: int) -> None:
             """,
             (timeframe, timeframe, keep),
         )
+
+
+# ── alerts ─────────────────────────────────────────────────────────────────
+
+def add_alert(conn: sqlite3.Connection, kind: str, symbol: str, timeframe: str, key: str,
+              payload: dict, now: float | None = None) -> int | None:
+    """Store an alert once per key. Returns its id, or None if it already exists."""
+    import json
+
+    with transaction(conn):
+        cur = conn.execute(
+            """INSERT OR IGNORE INTO alerts(kind, symbol, timeframe, dedupe_key, payload_json, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (kind, symbol, timeframe, key, json.dumps(payload), int(time.time() if now is None else now)),
+        )
+    return cur.lastrowid if cur.rowcount else None
+
+
+def unsent_alerts(conn: sqlite3.Connection, since: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM alerts WHERE sent_at IS NULL AND created_at >= ? ORDER BY id", (since,)
+    ).fetchall()
+
+
+def mark_alert_sent(conn: sqlite3.Connection, alert_id: int, now: float | None = None) -> None:
+    with transaction(conn):
+        conn.execute("UPDATE alerts SET sent_at=? WHERE id=?", (int(time.time() if now is None else now), alert_id))

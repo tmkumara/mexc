@@ -19,7 +19,7 @@ def test_schema_tables(conn):
 
 def test_init_is_idempotent(conn):
     db.init_db(conn)
-    assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "1"
+    assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == str(db.SCHEMA_VERSION)
 
 
 def test_candles_upsert_load_prune(conn):
