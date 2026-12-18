@@ -1,0 +1,9 @@
+app:
+  environment: development
+  log_level: INFO
+market:
+  exchange: MEXC
+  timeframe: 4h
+  rest_base_url: https://api.mexc.com
+storage:
+  directory: data

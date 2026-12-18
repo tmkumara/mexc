@@ -18,3 +18,10 @@ Expanded requirements, pattern catalogue, architecture boundaries, persistence i
 - Configured ignored project output directory.
 - Added cross-platform Git line-ending policy.
 - Passed staged whitespace verification.
+
+## 2026-12-18 - Python foundation
+
+- Added installable Python package, YAML validation, UTC JSON logging and initialization CLI.
+- Added 17 regression tests.
+- Resolved missing setuptools build backend and verified editable installation.
+- Recorded Windows development dependency snapshot.

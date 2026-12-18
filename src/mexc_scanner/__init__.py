@@ -1,0 +1,1 @@
+"""MEXC Market Intelligence Scanner."""

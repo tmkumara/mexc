@@ -22,3 +22,8 @@ Open validations: historical pagination/time semantics, sustained WS and subscri
 - Git whitespace check passed.
 - Documentation acceptance complete; commit/push verification pending.
 - Next task: TASK-0002, Python project skeleton.
+
+## TASK-0002 foundation acceptance
+
+TASK-0001: DONE. Baseline commit eb9c0af6d3a722b715b8b25b41c41ad60bebb8e8 verified locally and remotely.
+TASK-0002: ACCEPTED_PENDING_GIT. Python 3.12.10, editable package 0.1.0, strict YAML settings, JSON logging, CLI and 17 foundation tests verified. Scanner runtime not implemented.

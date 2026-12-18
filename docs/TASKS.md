@@ -35,3 +35,8 @@ Documentation and environment acceptance checks passed.
 All 18 intended files staged and whitespace check passed.
 Final closure requires successful commit and remote verification.
 TASK-0002 remains pending until TASK-0001 closure.
+
+## TASK-0002 foundation acceptance
+
+TASK-0001 is DONE (verified baseline commit eb9c0af).
+TASK-0002: ACCEPTED_PENDING_GIT. Steps 01-08 verified; documentation and dependency baseline prepared. Closure requires commit and remote verification.

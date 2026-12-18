@@ -48,3 +48,15 @@ Research and market intelligence only.
 Scores are not probabilities of profit.
 Price projections are hypothetical scenarios.
 No automatic trading or order execution.
+
+## Local foundation setup
+
+From the repository root using Python 3.12 on Windows:
+
+    py -3.12 -m venv .venv
+    .\.venv\Scripts\python.exe -m pip install -r requirements-dev-windows.txt
+    .\.venv\Scripts\python.exe -m pip install --no-build-isolation -e ".[dev]"
+    .\.venv\Scripts\python.exe -m pytest -q
+    .\.venv\Scripts\python.exe -m mexc_scanner check-config
+
+The start and health commands currently verify initialization only. No market scanner runtime is implemented. The dependency snapshot is Windows-specific, not a cross-platform lock.
