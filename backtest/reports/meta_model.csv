@@ -1,0 +1,11 @@
+variant,n_new,win_new,R_new,totR_new,dd_new
+PATTERN: all signals,1328,42.1,-0.007,-8.9,108.0
+PATTERN: rule filters,336,54.2,0.29,97.4,45.2
+PATTERN: model p>=0.74,65,43.1,-0.161,-10.4,18.5
+PATTERN: model p>=0.74 + rule filters,24,50.0,-0.085,-2.0,8.5
+PATTERN: model top 30%,399,43.9,-0.118,-47.1,62.6
+RSI DIP: all signals,996,42.2,0.079,78.7,85.5
+RSI DIP: rule filters,402,47.3,0.2,80.4,33.6
+RSI DIP: model p>=0.6,220,45.9,0.151,33.2,29.6
+RSI DIP: model p>=0.6 + rule filters,139,46.8,0.148,20.6,20.1
+RSI DIP: model top 30%,299,44.5,0.136,40.7,33.6
