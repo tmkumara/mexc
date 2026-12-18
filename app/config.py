@@ -9,12 +9,16 @@ from dotenv import load_dotenv
 
 # Timeframes the app works with, mapped to MEXC futures kline intervals.
 TIMEFRAMES: dict[str, str] = {
+    "5m": "Min5",
+    "15m": "Min15",
     "1h": "Min60",
     "4h": "Hour4",
     "1d": "Day1",
 }
 
 TIMEFRAME_SECONDS: dict[str, int] = {
+    "5m": 300,
+    "15m": 900,
     "1h": 3600,
     "4h": 4 * 3600,
     "1d": 24 * 3600,
