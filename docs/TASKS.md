@@ -68,3 +68,5 @@ TASK-0006: IN_PROGRESS, indicator baseline regression passed; review output/task
 - TASK-0007: baseline acceptance PASS; Git closure pending. TASK-0006: closed at 5693215.
 
 - TASK-0007 closed at fe12347; TASK-0008 baseline PASS, Git closure pending.
+
+- TASK-0009 through TASK-0012 research baseline checks passed; final review and Git closure pending.
