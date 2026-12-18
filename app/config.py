@@ -42,6 +42,14 @@ class Settings:
     mexc_max_concurrency: int = 8
     mexc_requests_per_second: float = 8
     log_level: str = "INFO"
+    # RSI heatmap (CoinGlass zones: >70 overbought, 60-70 strong, 40-60 neutral, 30-40 weak, <30 oversold)
+    rsi_period: int = 14
+    rsi_overbought: float = 70
+    rsi_strong: float = 60
+    rsi_weak: float = 40
+    rsi_oversold: float = 30
+    # A coin stays on the watchlist this many 4h candles after its last extreme reading.
+    watchlist_expiry_candles: int = 20
     # Always scanned, whatever their RSI zone.
     core_symbols: tuple[str, ...] = field(default=("BTC_USDT", "ETH_USDT"))
 
@@ -59,4 +67,10 @@ def load_settings(env_file: str | None = ".env") -> Settings:
         mexc_max_concurrency=_int("MEXC_MAX_CONCURRENCY", 8),
         mexc_requests_per_second=_float("MEXC_REQUESTS_PER_SECOND", 8),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
+        rsi_period=_int("RSI_PERIOD", 14),
+        rsi_overbought=_float("RSI_OVERBOUGHT", 70),
+        rsi_strong=_float("RSI_STRONG", 60),
+        rsi_weak=_float("RSI_WEAK", 40),
+        rsi_oversold=_float("RSI_OVERSOLD", 30),
+        watchlist_expiry_candles=_int("WATCHLIST_EXPIRY_CANDLES", 20),
     )

@@ -1,8 +1,9 @@
 """Worker process: collects data on candle closes.
 
-Phase 1 only collects the coin universe and closed 1h / 4h / 1D candles.
-Later phases plug the RSI scanner, pattern engine, market gate and Telegram
-into the same schedule.
+Each cycle: refresh the coin universe, collect closed 1h / 4h / 1D candles,
+then run the RSI heatmap (and on 4h closes the watchlist + market breadth).
+Later phases plug the pattern engine, market gate and Telegram into the same
+schedule.
 
     python worker.py          # run forever on the schedule
     python worker.py --once   # one universe refresh + one collection, then exit
@@ -23,6 +24,7 @@ from app.collectors.candles import collect_candles, refresh_universe
 from app.config import load_settings
 from app.exchanges.mexc import MexcClient
 from app.logging_setup import setup_logging
+from app.scanner import heatmap_job
 
 logger = logging.getLogger("worker")
 
@@ -34,6 +36,7 @@ async def run_cycle(client, conn, settings, timeframes=("4h", "1h", "1d")) -> No
     symbols = await refresh_universe(client, conn, settings)
     for tf in timeframes:
         await collect_candles(client, conn, symbols, tf, HISTORY[tf] or settings.candle_history)
+    heatmap_job.run(conn, symbols, tuple(timeframes), settings)
 
 
 async def main(once: bool) -> None:
