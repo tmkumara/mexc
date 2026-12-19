@@ -1,0 +1,13 @@
+strategy,gate,side,n_old,win_old,R_old,n_new,win_new,R_new,tot_new,dd_new
+rsi_div,none,both,2220,39.1,-0.034,1729,38.3,-0.051,-88.4,146.3
+rsi_div,none,short,1002,42.8,-0.013,716,45.1,0.078,56.1,38.4
+rsi_div,none,long,1218,36.0,-0.051,1013,33.5,-0.143,-144.6,183.6
+rsi_div,longterm_all+btc4h,both,232,33.6,-0.227,312,44.2,0.101,31.6,25.8
+rsi_div,longterm_all+btc4h,short,207,36.7,-0.174,237,43.0,0.024,5.8,25.8
+rsi_div,longterm_all+btc4h,long,25,8.0,-0.668,75,48.0,0.343,25.8,11.8
+smc_fvg,none,both,2241,30.6,-0.182,1720,29.0,-0.255,-438.4,454.9
+smc_fvg,none,short,1186,33.0,-0.105,878,31.9,-0.174,-153.1,181.5
+smc_fvg,none,long,1055,27.9,-0.268,842,26.0,-0.339,-285.2,302.9
+smc_fvg,longterm_all+btc4h,both,509,33.4,-0.103,576,27.8,-0.282,-162.6,183.4
+smc_fvg,longterm_all+btc4h,short,451,33.7,-0.092,425,30.8,-0.183,-77.7,98.5
+smc_fvg,longterm_all+btc4h,long,58,31.0,-0.188,151,19.2,-0.562,-84.9,86.2

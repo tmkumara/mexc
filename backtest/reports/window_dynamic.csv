@@ -1,0 +1,8 @@
+variant,n_old,win_old,R_old,totR_old,n_new,win_new,R_new,totR_new,dd_new
+"ENGINE: final rules, retest",307,55.4,0.225,69.0,336,54.2,0.29,97.4,45.2
+"DYN PIP: no filter, retest",2282,45.4,-0.011,-25.8,1573,41.2,-0.106,-167.5,193.9
+"DYN PIP: gate, retest",287,46.0,-0.114,-32.8,355,52.4,0.088,31.3,16.7
+"DYN PIP: final rules, retest",177,49.2,-0.121,-21.4,203,55.2,0.141,28.7,10.0
+"DYN PIP: no filter, close",3617,48.8,0.015,54.9,2515,46.2,-0.029,-73.7,167.6
+"DYN PIP: gate, close",462,49.8,-0.071,-32.9,557,54.8,0.098,54.5,22.5
+"DYN PIP: final rules, close",255,52.2,-0.073,-18.5,314,58.6,0.136,42.6,13.9

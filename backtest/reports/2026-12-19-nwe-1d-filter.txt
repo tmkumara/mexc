@@ -1,0 +1,16 @@
+                                                 variant  n_old  win_old  R_old  totR_old  n_new  win_new  R_new  totR_new  dd_new
+                                  base: no filter at all   1968     43.2 -0.020     -39.1   1460     43.4 -0.017     -24.5   126.4
+                                     base: NW slope only    976     45.5  0.004       3.8    657     49.8  0.066      43.6    72.3
+                           base: NW price vs centre only    961     46.5  0.019      18.4    654     49.2  0.054      35.3    69.2
+                        base: NW slope + price vs centre    885     47.0  0.030      26.6    595     50.6  0.090      53.7    59.4
+                   base: NW stretched to the band (fade)    263     36.9 -0.058     -15.3    264     39.0  0.007       1.8    43.6
+                           base: NW room to the far band   1756     43.6 -0.017     -29.5   1369     44.0 -0.009     -12.3   104.2
+                                   base: NW slope + room    844     46.2  0.028      24.0    589     51.3  0.090      52.8    52.7
+                        base: NWE signal in last 10 days     54     46.3 -0.075      -4.0     88     43.2 -0.037      -3.3    20.1
+               base: current long-term gate (same coins)    384     51.8  0.148      56.8    460     51.3  0.198      91.0    60.4
+                                FINAL rules (same coins)    289     55.4  0.240      69.3    319     53.6  0.281      89.5    53.2
+                                        FINAL + NW slope    234     58.1  0.294      68.8    232     56.9  0.374      86.8    34.7
+                                         FINAL + NW room    262     56.1  0.235      61.6    285     56.8  0.324      92.3    40.9
+                                 FINAL + NW slope + room    214     58.9  0.314      67.3    199     62.3  0.451      89.8    22.3
+NW slope + room instead of long-term gate (+ kept rules)    521     48.9  0.116      60.3    358     54.2  0.189      67.7    52.8
+                 NW slope + room + BTC 4h (+ kept rules)    466     50.4  0.149      69.5    309     57.9  0.270      83.6    45.2

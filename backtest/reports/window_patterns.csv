@@ -1,0 +1,20 @@
+variant,n_old,win_old,R_old,totR_old,n_new,win_new,R_new,totR_new,dd_new
+"ENGINE: no filter, retest",2149,42.2,-0.023,-48.5,1328,42.1,-0.007,-8.9,108.0
+"ENGINE: gate, retest",383,52.5,0.154,58.8,422,50.9,0.248,104.8,41.0
+"ENGINE: final rules, retest",307,55.4,0.225,69.0,336,54.2,0.29,97.4,45.2
+"PIP: no filter, retest",394,44.7,-0.026,-10.3,297,35.0,-0.212,-62.9,66.2
+"PIP: gate, retest",47,46.8,-0.142,-6.7,53,43.4,-0.036,-1.9,6.8
+"PIP: gate + year pos, retest",45,46.7,-0.146,-6.6,51,43.1,-0.058,-3.0,6.8
+"PIP: gate + year + prior 0.5x, retest",24,66.7,0.216,5.2,28,50.0,0.016,0.4,4.1
+"TEMPLATE: no filter, retest",1158,45.1,0.038,44.1,911,37.1,-0.07,-63.9,178.5
+"TEMPLATE: gate, retest",51,29.4,-0.338,-17.3,123,34.1,-0.035,-4.3,24.2
+"TEMPLATE: gate + year pos, retest",31,25.8,-0.344,-10.7,75,34.7,-0.106,-8.0,11.5
+"TEMPLATE: gate + year + prior 0.5x, retest",6,33.3,-0.156,-0.9,10,30.0,-0.385,-3.9,4.3
+"PIP: no filter, close",600,47.2,-0.018,-11.0,444,41.2,-0.15,-66.4,73.8
+"PIP: gate, close",70,52.9,-0.105,-7.3,84,53.6,0.054,4.5,7.5
+"PIP: gate + year pos, close",65,55.4,-0.072,-4.7,79,54.4,0.053,4.2,6.2
+"PIP: gate + year + prior 0.5x, close",36,69.4,0.236,8.5,39,53.8,0.027,1.0,4.6
+"TEMPLATE: no filter, close",1176,45.1,0.037,43.2,919,37.5,-0.065,-60.1,177.7
+"TEMPLATE: gate, close",51,29.4,-0.338,-17.3,124,34.7,-0.032,-4.0,24.2
+"TEMPLATE: gate + year pos, close",31,25.8,-0.344,-10.7,76,35.5,-0.101,-7.7,11.2
+"TEMPLATE: gate + year + prior 0.5x, close",6,33.3,-0.156,-0.9,10,30.0,-0.385,-3.8,4.3
