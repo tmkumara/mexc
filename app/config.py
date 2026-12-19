@@ -67,17 +67,19 @@ def load_settings(env_file: str | None = ".env") -> Settings:
         load_dotenv(env_file, override=False)
     return Settings(
         telegram_token=os.getenv("TELEGRAM_TOKEN", ""),
-        telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", ""),
-        db_path=os.getenv("DB_PATH", "data/patterns.db"),
+        # TELEGRAM_CHANNEL_ID / WEBUI_* are the names the server's .env already uses.
+        telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_CHANNEL_ID", ""),
+        # Own variable: the old bot's DB_PATH points at a database with another schema.
+        db_path=os.getenv("PATTERN_DB_PATH", "data/patterns.db"),
         mexc_base_url=os.getenv("MEXC_BASE_URL", "https://contract.mexc.com/api/v1"),
         min_turnover_24h_usdt=_float("MIN_TURNOVER_24H_USDT", 5_000_000),
         candle_history=_int("CANDLE_HISTORY", 300),
         mexc_max_concurrency=_int("MEXC_MAX_CONCURRENCY", 8),
         mexc_requests_per_second=_float("MEXC_REQUESTS_PER_SECOND", 8),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
-        dashboard_password=os.getenv("DASHBOARD_PASSWORD", ""),
+        dashboard_password=os.getenv("DASHBOARD_PASSWORD") or os.getenv("WEBUI_TOKEN", ""),
         dashboard_secret=os.getenv("DASHBOARD_SECRET", ""),
-        dashboard_port=_int("DASHBOARD_PORT", 8080),
+        dashboard_port=_int("DASHBOARD_PORT", _int("WEBUI_PORT", 8080)),
         rsi_period=_int("RSI_PERIOD", 14),
         rsi_overbought=_float("RSI_OVERBOUGHT", 70),
         rsi_strong=_float("RSI_STRONG", 60),

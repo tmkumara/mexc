@@ -1,0 +1,46 @@
+name: Deploy to Server
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    name: SSH deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host:     ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key:      ${{ secrets.SSH_PRIVATE_KEY }}
+          port:     ${{ secrets.SSH_PORT || 22 }}
+          envs:     APP_ENV
+          script: |
+            set -e
+            cd /opt/signals
+
+            echo "==> Pulling latest code..."
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "==> Writing .env..."
+            printf '%s' "$APP_ENV" > /opt/signals/.env
+
+            echo "==> Installing dependencies..."
+            source venv/bin/activate
+            pip install -r requirements.txt -q
+            deactivate
+
+            echo "==> Restarting services..."
+            systemctl restart mexc-bot
+            systemctl restart mexc-dashboard
+
+            echo "==> Status:"
+            systemctl status mexc-bot --no-pager -l
+            systemctl status mexc-dashboard --no-pager -l
+        env:
+          APP_ENV: ${{ secrets.APP_ENV }}
