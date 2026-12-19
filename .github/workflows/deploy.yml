@@ -42,5 +42,14 @@ jobs:
             echo "==> Status:"
             systemctl status mexc-bot --no-pager -l
             systemctl status mexc-dashboard --no-pager -l
+
+            echo "==> Health check after 90s"
+            sleep 90
+            git log --oneline -1
+            systemctl is-active mexc-bot mexc-dashboard || true
+            echo "==> Bot log"; journalctl -u mexc-bot -n 60 --no-pager --output=cat || true
+            echo "==> Dashboard log"; journalctl -u mexc-dashboard -n 30 --no-pager --output=cat || true
+            echo "==> Env keys present (names only)"; cut -d= -f1 .env | grep -E "^(TELEGRAM|WEBUI|DASHBOARD|PATTERN|CRYPTO)" || true
+            venv/bin/python --version
         env:
           APP_ENV: ${{ secrets.APP_ENV }}
