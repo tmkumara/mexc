@@ -54,6 +54,8 @@ class Settings:
     rsi_oversold: float = 30
     # A coin stays on the watchlist this many 4h candles after its last extreme reading.
     watchlist_expiry_candles: int = 20
+    # Skip MEXC stock / index / commodity / metal contracts.
+    crypto_only: bool = True
     # Dashboard: one shared password; the secret signs the login cookie.
     dashboard_password: str = ""
     dashboard_secret: str = ""
@@ -77,6 +79,7 @@ def load_settings(env_file: str | None = ".env") -> Settings:
         mexc_max_concurrency=_int("MEXC_MAX_CONCURRENCY", 8),
         mexc_requests_per_second=_float("MEXC_REQUESTS_PER_SECOND", 8),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
+        crypto_only=os.getenv("CRYPTO_ONLY", "true").lower() != "false",
         dashboard_password=os.getenv("DASHBOARD_PASSWORD") or os.getenv("WEBUI_TOKEN", ""),
         dashboard_secret=os.getenv("DASHBOARD_SECRET", ""),
         dashboard_port=_int("DASHBOARD_PORT", _int("WEBUI_PORT", 8080)),

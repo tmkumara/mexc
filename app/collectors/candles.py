@@ -18,7 +18,8 @@ logger = logging.getLogger(__name__)
 async def refresh_universe(client: MexcClient, conn: sqlite3.Connection, settings: Settings) -> list[str]:
     """Store every USDT perpetual; mark as active the ones above the turnover floor.
 
-    BTC and ETH (core symbols) stay active whatever their volume.
+    BTC and ETH (core symbols) stay active whatever their volume. With
+    crypto_only, stock / index / commodity contracts are never active.
     Returns the active symbols, highest turnover first.
     """
     contracts, tickers = await asyncio.gather(client.usdt_perpetuals(), client.tickers())
@@ -27,6 +28,8 @@ async def refresh_universe(client: MexcClient, conn: sqlite3.Connection, setting
         t = tickers.get(c.symbol)
         turnover = t.turnover_24h if t else 0.0
         active = turnover >= settings.min_turnover_24h_usdt or c.symbol in settings.core_symbols
+        if settings.crypto_only and c.tradfi:
+            active = False  # MEXC tags stocks, indices, oil and metals as "tradfi"
         rows.append(
             db.SymbolInfo(
                 symbol=c.symbol,

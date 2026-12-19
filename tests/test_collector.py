@@ -25,6 +25,18 @@ async def test_refresh_universe_turnover_floor(conn):
     assert active == ["SOL_USDT", "BTC_USDT"]
 
 
+async def test_refresh_universe_skips_tradfi(conn):
+    detail = _contracts("SOL_USDT", "AMDSTOCK_USDT", "XAU_USDT")
+    detail[1]["conceptPlate"] = ["mc-trade-zone-Stock", "mc-trade-zone-tradfi"]
+    detail[2]["conceptPlate"] = ["mc-trade-zone-metals", "mc-trade-zone-tradfi"]
+    tick = [{"symbol": s, "lastPrice": 1, "amount24": 9e6} for s in ("SOL_USDT", "AMDSTOCK_USDT", "XAU_USDT")]
+    fake = FakeMexc({"/contract/detail": detail, "/contract/ticker": tick})
+    assert await refresh_universe(fake, conn, Settings(min_turnover_24h_usdt=5e6)) == ["SOL_USDT"]
+    fake = FakeMexc({"/contract/detail": detail, "/contract/ticker": tick})
+    got = await refresh_universe(fake, conn, Settings(min_turnover_24h_usdt=5e6, crypto_only=False))
+    assert set(got) == {"SOL_USDT", "AMDSTOCK_USDT", "XAU_USDT"}
+
+
 async def test_collect_backfill_then_incremental(conn):
     def kl(params):
         start = params["start"]

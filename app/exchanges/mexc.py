@@ -48,6 +48,7 @@ class Contract:
     symbol: str
     base: str
     quote: str
+    tradfi: bool = False  # stock, index, commodity or metal contract (not crypto)
 
 
 @dataclass(frozen=True)
@@ -108,7 +109,9 @@ class MexcClient:
                 continue
             if c.get("futureType", 1) != 1:  # 1 = perpetual
                 continue
-            out.append(Contract(symbol=c["symbol"], base=c.get("baseCoin", ""), quote="USDT"))
+            plates = [str(p).lower() for p in (c.get("conceptPlate") or [])]
+            tradfi = any(p in ("mc-trade-zone-tradfi", "mc-trade-zone-stock") for p in plates)
+            out.append(Contract(symbol=c["symbol"], base=c.get("baseCoin", ""), quote="USDT", tradfi=tradfi))
         return out
 
     async def tickers(self) -> dict[str, Ticker]:
