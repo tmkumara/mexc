@@ -103,19 +103,26 @@ VARIANTS = {
 YEAR = 6 * 365  # 4h bars in a year
 
 
-def collect(conn, prm: Params | None = None) -> pd.DataFrame:
+TF_SEC = {"4h": H4, "1d": D1}
+YEAR_BARS = {"4h": YEAR, "1d": 365}
+
+
+def collect(conn, prm: Params | None = None, tf: str = "4h") -> pd.DataFrame:
+    """Every breakout on timeframe `tf` with its context and future path.
+    Market context columns are joined by the caller (see __main__ / daily)."""
     prm = prm or Params()
-    syms = [r[0] for r in conn.execute("SELECT DISTINCT symbol FROM candles WHERE timeframe='4h'")]
+    step = TF_SEC[tf]
+    syms = [r[0] for r in conn.execute("SELECT DISTINCT symbol FROM candles WHERE timeframe=?", (tf,))]
     rows = []
     for s in syms:
-        df = db.load_candles(conn, s, "4h", limit=100_000)
-        if len(df) < 200:
+        df = db.load_candles(conn, s, tf, limit=100_000)
+        if len(df) < (200 if tf == "4h" else 120):
             continue
         arr = engine.prepare(df)
         high, low, close, atr = arr["high"], arr["low"], arr["close"], arr["atr"]
         times = arr["times"]
         r = rsi(df["close"]).to_numpy()
-        dtrend, dtrend200 = coin_daily_trend(conn, s, times + H4)
+        dtrend, dtrend200 = coin_daily_trend(conn, s, times + step)  # known at candle close
         trackers = [PivotTracker(high, low, atr, w, w) for w in prm.pivot_scales]
         pending, done, version = {}, set(), -1
         n = len(close)
@@ -150,7 +157,7 @@ def collect(conn, prm: Params | None = None) -> pd.DataFrame:
                 ls_ = [p.price for p in c.pivots if p.kind == "L"]
                 bust = max(hs) if m.side == "short" else min(ls_)
                 height = (max(hs) - min(ls_)) if hs and ls_ else c.measure
-                y0 = max(0, t - YEAR)
+                y0 = max(0, t - YEAR_BARS[tf])
                 ylo, yhi = low[y0:t + 1].min(), high[y0:t + 1].max()
                 rows.append(dict(
                     symbol=s, t=int(times[t]), kind=m.kind, side=m.side, label=c.label,
