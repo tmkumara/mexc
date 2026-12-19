@@ -1,0 +1,29 @@
+name: Server status
+
+on:
+  workflow_dispatch:
+
+jobs:
+  status:
+    name: Show service status and recent logs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Status via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host:     ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key:      ${{ secrets.SSH_PRIVATE_KEY }}
+          port:     ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            cd /opt/signals
+            echo "==> Commit"; git log --oneline -1
+            echo "==> Services"
+            systemctl status mexc-bot --no-pager -l | head -15
+            systemctl status mexc-dashboard --no-pager -l | head -15
+            echo "==> Bot log"; journalctl -u mexc-bot -n 60 --no-pager --output=cat || true
+            echo "==> Dashboard log"; journalctl -u mexc-dashboard -n 30 --no-pager --output=cat || true
+            for f in mexc_bot.log webui.log; do [ -f "$f" ] && { echo "==> tail $f"; tail -n 40 "$f"; }; done
+            echo "==> Env keys present (names only)"; cut -d= -f1 .env | grep -E "^(TELEGRAM|WEBUI|DASHBOARD|PATTERN|CRYPTO)" || true
+            echo "==> Python"; venv/bin/python --version
+            echo "==> Pattern DB"; ls -la data/ 2>/dev/null || true
