@@ -7,3 +7,4 @@ python-telegram-bot>=21.0
 pytest>=8.0
 pytest-asyncio>=0.23
 matplotlib>=3.8
+pytest-aiohttp>=1.0

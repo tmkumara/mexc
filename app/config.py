@@ -54,6 +54,10 @@ class Settings:
     rsi_oversold: float = 30
     # A coin stays on the watchlist this many 4h candles after its last extreme reading.
     watchlist_expiry_candles: int = 20
+    # Dashboard: one shared password; the secret signs the login cookie.
+    dashboard_password: str = ""
+    dashboard_secret: str = ""
+    dashboard_port: int = 8080
     # Always scanned, whatever their RSI zone.
     core_symbols: tuple[str, ...] = field(default=("BTC_USDT", "ETH_USDT"))
 
@@ -71,6 +75,9 @@ def load_settings(env_file: str | None = ".env") -> Settings:
         mexc_max_concurrency=_int("MEXC_MAX_CONCURRENCY", 8),
         mexc_requests_per_second=_float("MEXC_REQUESTS_PER_SECOND", 8),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
+        dashboard_password=os.getenv("DASHBOARD_PASSWORD", ""),
+        dashboard_secret=os.getenv("DASHBOARD_SECRET", ""),
+        dashboard_port=_int("DASHBOARD_PORT", 8080),
         rsi_period=_int("RSI_PERIOD", 14),
         rsi_overbought=_float("RSI_OVERBOUGHT", 70),
         rsi_strong=_float("RSI_STRONG", 60),
