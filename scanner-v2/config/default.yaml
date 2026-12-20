@@ -1,0 +1,35 @@
+app:
+  environment: development
+  log_level: INFO
+market:
+  exchange: MEXC
+  timeframe: 4h
+  rest_base_url: https://api.mexc.com
+  requests_per_second: 5
+  request_timeout_seconds: 10
+  close_verification_delay_seconds: 30
+  websocket:
+    url: wss://contract.mexc.com/edge
+    heartbeat_seconds: 15
+    pong_timeout_seconds: 10
+    connect_timeout_seconds: 10
+    reconnect_initial_seconds: 1
+    reconnect_max_seconds: 60
+storage:
+  directory: data
+  market_db: market.db
+  research_db: research.db
+  backup_directory: backups
+  journal_mode: WAL
+  synchronous: FULL
+  busy_timeout_ms: 5000
+  foreign_keys: true
+  writer_queue_capacity: 1000
+  priority_snapshot_retention_days: 90
+universe:
+  turnover: "1000000"
+  oi: "500000"
+  spread_pct: "0.20"
+  candles: 200
+  age_seconds: 120
+  overrides: {}

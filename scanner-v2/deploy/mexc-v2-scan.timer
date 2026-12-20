@@ -1,0 +1,7 @@
+[Unit]
+Description=MEXC 4H scanner timer
+[Timer]
+OnCalendar=*-*-* 00,04,08,12,16,20:01:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

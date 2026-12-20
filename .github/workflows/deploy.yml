@@ -5,9 +5,13 @@ on:
     branches:
       - main
 
+concurrency:
+  group: mexc-production
+  cancel-in-progress: false
 jobs:
-  deploy:
-    name: SSH deploy
+  legacy:
+    needs: validate
+    name: Legacy SSH deploy
     runs-on: ubuntu-latest
 
     steps:
@@ -53,3 +57,37 @@ jobs:
             venv/bin/python --version
         env:
           APP_ENV: ${{ secrets.APP_ENV }}
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scanner-v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e '.[dev]' -r requirements-dashboard.txt numpy==2.3.5 pandas==2.2.3
+      - run: python -m pytest -q
+      - run: bash -n deploy/install.sh
+  scanner_v2:
+    needs: [validate, legacy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.0.3
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          envs: RELEASE_SHA
+          command_timeout: 30m
+          script: |
+            set -eu
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            git -C /opt/signals fetch origin main
+            git -C /opt/signals archive "$RELEASE_SHA" scanner-v2 | tar -x -C "$tmp"
+            bash "$tmp/scanner-v2/deploy/install.sh"

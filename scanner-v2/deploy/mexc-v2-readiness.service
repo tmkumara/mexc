@@ -1,0 +1,13 @@
+[Unit]
+Description=MEXC runtime readiness dashboard (local only)
+After=network.target
+[Service]
+User=mexcscanner
+WorkingDirectory=/opt/mexc-scanner-v2/current
+ExecStart=/opt/mexc-scanner-v2/current/venv/bin/python -m mexc_scanner.readiness serve --directory /var/lib/mexc-scanner-v2
+Restart=on-failure
+MemoryMax=96M
+NoNewPrivileges=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target

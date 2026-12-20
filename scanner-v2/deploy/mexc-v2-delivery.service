@@ -1,0 +1,14 @@
+[Unit]
+Description=MEXC risk-gated manual signal delivery
+After=network-online.target
+ConditionPathExists=/etc/mexc-scanner-v2/telegram.env
+[Service]
+Type=oneshot
+User=mexcscanner
+EnvironmentFile=/etc/mexc-scanner-v2/telegram.env
+WorkingDirectory=/opt/mexc-scanner-v2/current
+ExecStart=/opt/mexc-scanner-v2/current/venv/bin/python -m mexc_scanner.ai_bridge dispatch --directory /var/lib/mexc-scanner-v2
+TimeoutStartSec=180
+MemoryMax=128M
+NoNewPrivileges=true
+PrivateTmp=true

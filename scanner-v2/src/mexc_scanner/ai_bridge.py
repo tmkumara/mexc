@@ -1,0 +1,155 @@
+"""Authenticated research review bridge. No order execution."""
+import argparse, hashlib, hmac, json, os, sqlite3, time
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+from decimal import Decimal
+from urllib.request import Request, urlopen
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+def canonical(x):
+    return json.dumps(x,sort_keys=True,separators=(',',':'),allow_nan=False)
+
+
+def snapshot(directory):
+    raw=(directory/'summary.json').read_bytes()
+    s=json.loads(raw)
+    age=time.time()-datetime.fromisoformat(s['as_of']).timestamp()
+    if not 0<=age<=900: raise ValueError('stale snapshot')
+    return hashlib.sha256(raw).hexdigest(),s
+
+
+def gate(s, candidate):
+    symbol=candidate['symbol']; direction=candidate['direction']
+    return (s.get('market_regime',{}).get('regime')==direction
+        and not s.get('coverage',{}).get('errors')
+        and all(f in s.get('timeframes',{}).get(symbol,{}) for f in ('1H','1D'))
+        and candidate.get('review',{}).get('status')=='AI_REVIEW_PENDING'
+        and candidate.get('liquidation_verified') is True
+        and candidate.get('trade_eligible') is True
+        and Decimal(candidate['stop_pct'])<5)
+
+
+def connect(directory):
+    directory.mkdir(parents=True,exist_ok=True)
+    db=sqlite3.connect(directory/'ai-review.db',timeout=5)
+    db.executescript('''CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, snapshot TEXT, payload TEXT, decision TEXT, state TEXT, created REAL);
+    CREATE TABLE IF NOT EXISTS journal(id TEXT PRIMARY KEY, payload TEXT NOT NULL);''')
+    return db
+
+
+def review(directory, body):
+    digest,s=snapshot(directory)
+    if body.get('snapshot')!=digest: raise ValueError('snapshot mismatch')
+    candidate=next((c for c in s['new_signals'] if c['id']==body.get('signal_id')),None)
+    if candidate is None: raise ValueError('unknown candidate')
+    decision=body.get('decision'); reason=body.get('reason')
+    if decision not in ('APPROVE','REJECT','WATCH') or not isinstance(reason,str) or not 1<=len(reason)<=2000: raise ValueError('invalid decision')
+    state='queued' if decision=='APPROVE' and gate(s,candidate) else 'held'
+    payload=canonical({'candidate':candidate,'reason':reason})
+    with closing(connect(directory)) as db, db:
+        old=db.execute('SELECT snapshot,payload,decision,state FROM reviews WHERE id=?',(candidate['id'],)).fetchone()
+        if old:
+            if old[:3]!=(digest,payload,decision): raise ValueError('immutable review conflict')
+            return old[3]
+        db.execute('INSERT INTO reviews VALUES(?,?,?,?,?,?)',(candidate['id'],digest,payload,decision,state,time.time()))
+    return state
+
+
+def journal(directory, body):
+    # Closed manual trades only; amounts are user supplied, not exchange verified.
+    required=('id','symbol','closed_at','gross_pnl','fees','funding')
+    if any(k not in body for k in required): raise ValueError('missing journal fields')
+    if not isinstance(body['id'],str) or not 1<=len(body['id'])<=100: raise ValueError('invalid id')
+    dt=datetime.fromisoformat(body['closed_at']);
+    if dt.tzinfo is None: raise ValueError('timezone required')
+    gross,fees,funding=(Decimal(str(body[k])) for k in ('gross_pnl','fees','funding'))
+    if not all(x.is_finite() for x in (gross,fees,funding)) or fees<0: raise ValueError('invalid amounts')
+    row={k:body[k] for k in required}; row['net_pnl']=str(gross-fees+funding)
+    with closing(connect(directory)) as db, db:
+        db.execute('INSERT INTO journal VALUES(?,?)',(body['id'],canonical(row)))
+    return row
+
+
+def report(directory):
+    from datetime import timedelta
+    months={}
+    with closing(connect(directory)) as db:
+        for (raw,) in db.execute('SELECT payload FROM journal'):
+            row=json.loads(raw); month=datetime.fromisoformat(row['closed_at']).astimezone(timezone(timedelta(hours=5,minutes=30))).strftime('%Y-%m')
+            m=months.setdefault(month,{'count':0,'wins':0,'net_pnl':Decimal(0)})
+            n=Decimal(row['net_pnl']); m['count']+=1; m['wins']+=int(n>0); m['net_pnl']+=n
+        counts=dict(db.execute('SELECT state,count(*) FROM reviews GROUP BY state'))
+    for m in months.values(): m['net_pnl']=str(m['net_pnl']); m['win_rate']=m['wins']/m['count']
+    return {'manual_monthly':months,'review_counts':counts}
+
+
+def dispatch(directory):
+    # Explicit invocation only. Ambiguous network failures require manual reconciliation.
+    token=os.environ['MEXC_TELEGRAM_BOT_TOKEN']; chat=os.environ['MEXC_TELEGRAM_CHAT_ID']
+    with closing(connect(directory)) as db:
+        for key,digest,raw in db.execute("SELECT id,snapshot,payload FROM reviews WHERE state='queued'").fetchall():
+            try: current,s=snapshot(directory)
+            except (ValueError,OSError): current=None
+            c=json.loads(raw)['candidate']
+            if current!=digest or not gate(s,c):
+                with db: db.execute("UPDATE reviews SET state='expired' WHERE id=? AND state='queued'",(key,))
+                continue
+            with db:
+                claimed=db.execute("UPDATE reviews SET state='sending' WHERE id=? AND state='queued'",(key,)).rowcount
+            if not claimed: continue
+            try:
+                message=f"AI-reviewed research alert {c['symbol']} {c['direction']}\nEntry {c['entry']} | SL {c['stop']} | TP {c['targets']}\nID {key}\nNot an order."
+                req=Request('https://api.telegram.org/bot'+token+'/sendMessage',data=canonical({'chat_id':chat,'text':message}).encode(),headers={'Content-Type':'application/json'})
+                with urlopen(req,timeout=15) as response: ok=json.load(response).get('ok') is True
+                state='sent' if ok else 'delivery_unknown'
+            except Exception: state='delivery_unknown'
+            with db: db.execute('UPDATE reviews SET state=? WHERE id=?',(state,key))
+
+
+def handler(directory, token):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,*args): pass
+        def reply(self,status,body):
+            raw=canonical(body).encode(); self.send_response(status); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
+        def authorized(self):
+            expected = os.environ.get('MEXC_AI_READ_TOKEN', token) if self.command=='GET' else token
+            if not hmac.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+expected).encode()): self.reply(401,{'error':'unauthorized'}); return False
+            return True
+        def do_GET(self):
+            if not self.authorized(): return
+            try:
+                if self.path=='/health': self.reply(200,{'status':'ok'})
+                elif self.path=='/v1/market':
+                    digest,s=snapshot(directory); self.reply(200,{'snapshot':digest,'as_of':s.get('as_of'),'market_regime':s.get('market_regime'),'coverage':s.get('coverage')})
+                elif self.path=='/v1/candidates':
+                    digest,s=snapshot(directory); self.reply(200,{'snapshot':digest,'summary':s})
+                elif self.path=='/v1/report': self.reply(200,report(directory))
+                else: self.reply(404,{'error':'not found'})
+            except (ValueError,OSError,sqlite3.Error): self.reply(503,{'error':'data unavailable'})
+        def do_POST(self):
+            if not self.authorized(): return
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=16384: raise ValueError('invalid length')
+                body=json.loads(self.rfile.read(n))
+                if not isinstance(body,dict): raise ValueError('object required')
+                if self.path=='/v1/reviews': self.reply(200,{'state':review(directory,body)})
+                elif self.path=='/v1/journal': self.reply(200,journal(directory,body))
+                else: self.reply(404,{'error':'not found'})
+            except (ValueError,KeyError,TypeError,ArithmeticError,sqlite3.IntegrityError): self.reply(400,{'error':'invalid or conflicting request'})
+            except (OSError,sqlite3.Error): self.reply(503,{'error':'data unavailable'})
+    return Handler
+
+
+def main():
+    p=argparse.ArgumentParser(); p.add_argument('command',choices=['serve','dispatch','report']); p.add_argument('--directory',type=Path,default=Path('data/runtime')); p.add_argument('--port',type=int,default=8767); a=p.parse_args()
+    if a.command=='report': print(canonical(report(a.directory)))
+    elif a.command=='dispatch': dispatch(a.directory)
+    else:
+        token=os.environ.get('MEXC_AI_REVIEW_TOKEN','')
+        if len(token)<32: raise SystemExit('MEXC_AI_REVIEW_TOKEN must contain at least 32 characters')
+        ThreadingHTTPServer(('127.0.0.1',a.port),handler(a.directory,token)).serve_forever()
+
+if __name__=='__main__': main()
