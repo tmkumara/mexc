@@ -27,20 +27,20 @@ if ! grep -q '^MEXC_AI_READ_TOKEN=' /etc/mexc-scanner-v2/bridge.env; then
 fi
 chmod 600 /etc/mexc-scanner-v2/bridge.env
 # Stop writers before copying SQLite databases and WAL files.
-systemctl stop mexc-v2-mcp.service mexc-v2-delivery.timer mexc-v2-delivery.service mexc-v2-readiness.service mexc-v2-scan.timer mexc-v2-scan.service mexc-v2-bridge.service 2>/dev/null || true
+systemctl stop mexc-v2-dashboard.service mexc-v2-mcp.service mexc-v2-delivery.timer mexc-v2-delivery.service mexc-v2-readiness.service mexc-v2-scan.timer mexc-v2-scan.service mexc-v2-bridge.service 2>/dev/null || true
 backup=$(mktemp -d "$base/backup.XXXXXXXX")
 chmod 700 "$backup"
 cp -a "$state" "$backup/state"
-for unit in mexc-v2-mcp.service mexc-v2-scan.service mexc-v2-scan.timer mexc-v2-bridge.service mexc-v2-readiness.service mexc-v2-delivery.service mexc-v2-delivery.timer; do
+for unit in mexc-v2-dashboard.service mexc-v2-mcp.service mexc-v2-scan.service mexc-v2-scan.timer mexc-v2-bridge.service mexc-v2-readiness.service mexc-v2-delivery.service mexc-v2-delivery.timer; do
   if [[ -f /etc/systemd/system/$unit ]]; then cp -a /etc/systemd/system/$unit "$backup/"; fi
 done
 rollback(){
-  systemctl stop mexc-v2-mcp.service mexc-v2-delivery.timer mexc-v2-delivery.service mexc-v2-readiness.service mexc-v2-scan.timer mexc-v2-scan.service mexc-v2-bridge.service || true
-  for unit in mexc-v2-mcp.service mexc-v2-scan.service mexc-v2-scan.timer mexc-v2-bridge.service mexc-v2-readiness.service mexc-v2-delivery.service mexc-v2-delivery.timer; do
+  systemctl stop mexc-v2-dashboard.service mexc-v2-mcp.service mexc-v2-delivery.timer mexc-v2-delivery.service mexc-v2-readiness.service mexc-v2-scan.timer mexc-v2-scan.service mexc-v2-bridge.service || true
+  for unit in mexc-v2-dashboard.service mexc-v2-mcp.service mexc-v2-scan.service mexc-v2-scan.timer mexc-v2-bridge.service mexc-v2-readiness.service mexc-v2-delivery.service mexc-v2-delivery.timer; do
     if [[ -f $backup/$unit ]]; then cp -a "$backup/$unit" /etc/systemd/system/; else rm -f "/etc/systemd/system/$unit"; fi
   done
   systemctl daemon-reload
-  if [[ -n $old ]]; then ln -sfn "$old" "$base/current"; systemctl start mexc-v2-bridge.service mexc-v2-scan.timer || true; else rm -f "$base/current"; fi
+  if [[ -n $old ]]; then ln -sfn "$old" "$base/current"; systemctl start mexc-v2-bridge.service mexc-v2-scan.timer mexc-v2-readiness.service mexc-v2-mcp.service || true; if [[ -s /etc/mexc-scanner-v2/telegram.env ]]; then systemctl start mexc-v2-delivery.timer || true; fi; if [[ -f $backup/mexc-v2-dashboard.service && -s /etc/mexc-scanner-v2/dashboard.env ]]; then systemctl start mexc-v2-dashboard.service || true; fi; else rm -f "$base/current"; fi
   echo "Deployment failed; previous code restored where available. State backup: $backup. Database restore requires manual review." >&2
 }
 trap rollback ERR

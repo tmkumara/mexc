@@ -1,0 +1,18 @@
+[Unit]
+Description=MEXC private dashboard
+After=network.target
+ConditionPathExists=/etc/mexc-scanner-v2/dashboard.env
+[Service]
+User=mexcscanner
+Group=mexcscanner
+WorkingDirectory=/opt/mexc-scanner-v2/current
+EnvironmentFile=/etc/mexc-scanner-v2/dashboard.env
+ExecStart=/opt/mexc-scanner-v2/current/venv/bin/python -m mexc_scanner.dashboard_v2
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/mexc-scanner-v2
+MemoryMax=96M
+[Install]
+WantedBy=multi-user.target

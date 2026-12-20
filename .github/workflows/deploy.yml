@@ -1,62 +1,14 @@
-name: Deploy to Server
-
+name: Deploy V2
 on:
   push:
-    branches:
-      - main
-
+    branches: [main]
+  workflow_dispatch:
 concurrency:
   group: mexc-production
   cancel-in-progress: false
+permissions:
+  contents: read
 jobs:
-  legacy:
-    needs: validate
-    name: Legacy SSH deploy
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host:     ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key:      ${{ secrets.SSH_PRIVATE_KEY }}
-          port:     ${{ secrets.SSH_PORT || 22 }}
-          envs:     APP_ENV
-          script: |
-            set -e
-            cd /opt/signals
-
-            echo "==> Pulling latest code..."
-            git fetch origin main
-            git reset --hard origin/main
-
-            echo "==> Writing .env..."
-            printf '%s' "$APP_ENV" > /opt/signals/.env
-
-            echo "==> Installing dependencies..."
-            source venv/bin/activate
-            pip install -r requirements.txt -q
-            deactivate
-
-            echo "==> Restarting services..."
-            systemctl restart mexc-bot
-            systemctl restart mexc-dashboard
-
-            echo "==> Status:"
-            systemctl status mexc-bot --no-pager -l
-            systemctl status mexc-dashboard --no-pager -l
-
-            echo "==> Health check after 90s"
-            sleep 90
-            git log --oneline -1
-            systemctl is-active mexc-bot mexc-dashboard || true
-            echo "==> Bot log"; journalctl -u mexc-bot -n 60 --no-pager --output=cat || true
-            echo "==> Dashboard log"; journalctl -u mexc-dashboard -n 30 --no-pager --output=cat || true
-            echo "==> Env keys present (names only)"; cut -d= -f1 .env | grep -E "^(TELEGRAM|WEBUI|DASHBOARD|PATTERN|CRYPTO)" || true
-            venv/bin/python --version
-        env:
-          APP_ENV: ${{ secrets.APP_ENV }}
   validate:
     runs-on: ubuntu-latest
     defaults:
@@ -68,10 +20,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -e '.[dev]' -r requirements-dashboard.txt numpy==2.3.5 pandas==2.2.3
-      - run: python -m pytest -q
+      - run: pip check && python -m pytest -q && python -m compileall -q src
       - run: bash -n deploy/install.sh
   scanner_v2:
-    needs: [validate, legacy]
+    if: github.ref == 'refs/heads/main'
+    needs: validate
     runs-on: ubuntu-latest
     steps:
       - uses: appleboy/ssh-action@v1.0.3
@@ -86,8 +39,29 @@ jobs:
           command_timeout: 30m
           script: |
             set -eu
+            repo=/opt/signals
+            test -d "$repo"
+            git -C "$repo" fetch origin main
+            git -C "$repo" cat-file -e "$RELEASE_SHA^{commit}"
             tmp=$(mktemp -d)
             trap 'rm -rf "$tmp"' EXIT
-            git -C /opt/signals fetch origin main
-            git -C /opt/signals archive "$RELEASE_SHA" scanner-v2 | tar -x -C "$tmp"
+            git -C "$repo" archive "$RELEASE_SHA" scanner-v2 | tar -x -C "$tmp"
             bash "$tmp/scanner-v2/deploy/install.sh"
+            for unit in mexc-v2-mcp.service mexc-v2-bridge.service mexc-v2-scan.timer mexc-v2-delivery.timer; do
+              systemctl is-active "$unit"
+            done
+            if test -s /etc/mexc-scanner-v2/dashboard.env; then
+              systemctl enable --now mexc-v2-dashboard.service
+              systemctl restart mexc-v2-dashboard.service
+              for i in $(seq 1 15); do
+                if test "$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8770/dashboard/api/data)" = 401; then break; fi
+                sleep 1
+              done
+              test "$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8770/dashboard/api/data)" = 401
+            else
+              echo 'Dashboard not provisioned: dashboard.env missing'
+            fi
+            nginx -t
+            systemctl reload nginx
+            test "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' https://signal.buddieszone.lk/mcp)" = 401
+            echo "Deployed $RELEASE_SHA"

@@ -17,3 +17,6 @@ mexc-scanner = "mexc_scanner.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+mexc_scanner = ["dashboard_static/*"]
