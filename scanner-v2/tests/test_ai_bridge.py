@@ -7,9 +7,9 @@ def test_fail_closed(tmp_path):
     s={'as_of':datetime.now(timezone.utc).isoformat(),'new_signals':[{'id':'x','symbol':'BTC_USDT','direction':'bullish'}]}
     (tmp_path/'summary.json').write_text(json.dumps(s)); digest,_=snapshot(tmp_path)
     body={'snapshot':digest,'signal_id':'x','decision':'APPROVE','reason':'test'}
-    assert review(tmp_path,body)=='held'
-    assert review(tmp_path,body)=='held'
-    with pytest.raises(ValueError): review(tmp_path,{**body,'decision':'REJECT'})
+    with pytest.raises(ValueError, match='missing or invalid levels'):
+        review(tmp_path,body)
+    assert not (tmp_path/'ai-review.db').exists()
 
 def test_stale(tmp_path):
     (tmp_path/'summary.json').write_text('{"as_of":"2000-01-01T00:00:00+00:00"}')

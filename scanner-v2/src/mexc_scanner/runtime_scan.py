@@ -68,6 +68,15 @@ def monthly(ledger):
         result[month]=dict(total=len(items),states=dict(Counter(o['state'] for o in items)),tp1_wins=wins,stop_before_tp1=losses,denominator=wins+losses,tp1_rate=wins/(wins+losses) if wins+losses else None)
     return result
 
+def watched_signals(directory, ledger, new):
+    review_db=directory/'ai-review.db'
+    if not review_db.is_file(): return []
+    with closing(sqlite3.connect(review_db,timeout=5)) as reviews:
+        if not reviews.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviews'").fetchone(): return []
+        watched={i for (i,) in reviews.execute("SELECT id FROM reviews WHERE decision='WATCH'")}
+    existing={n['id'] for n in new}
+    return [x['signal'] for x in ledger if x['signal']['id'] in watched and x['outcome']['state'] in ('pending','triggered','missing_history') and x['signal']['id'] not in existing]
+
 async def scan(config, directory):
     s=load_settings(config); u=s.universe; delay=s.market.close_verification_delay_seconds
     policy=Policy(D(u.turnover),D(u.oi),D(u.spread_pct),u.candles,u.age_seconds)
@@ -114,6 +123,7 @@ async def scan(config, directory):
             for key,p,o in active:
                 if p['symbol'] in histories: db.execute('UPDATE signals SET outcome=? WHERE id=?',(encode(outcome(p,histories[p['symbol']],clock)),key))
             ledger=[dict(signal=json.loads(p),outcome=json.loads(o)) for p,o in db.execute('SELECT payload,outcome FROM signals')]
+            new.extend(watched_signals(directory,ledger,new))
             result=dict(as_of=clock.isoformat(),status='partial',timeframes=frames,timeframe_errors=timeframe_errors,market_regime=market_regime,research_alerts=research_alerts,coverage=dict(contracts=len(contracts),classification=dict(Counter(d.classification for d in decisions.values())),liquidity_candidates=len(selected),analyzed=len(selected & indicators.keys()),ticker_rejected=len(snapshot.rejected),errors=errors),geometric_patterns=geometric_patterns,geometric_errors=geometric_errors,market=ctx,benchmarks={k:asdict(indicators[k]) for k in ('BTC_USDT','ETH_USDT') if k in indicators},ranked=sorted(ranked,key=lambda r:-r['score']),new_signals=new,monthly_research=monthly(ledger),ledger_counts=dict(Counter(x['outcome']['state'] for x in ledger)),limitations=['1H/1D incremental cache; 4H existing full fetch; weekly regime unavailable','classification provisional; review excluded','news and global metrics unavailable','manual trades and full monthly reports not implemented; monthly research counts provisional','research scores not probabilities','liquidation unavailable','confirmed geometry included in ranking; all alerts research-only; flags and cup/handle not implemented'])
             db.commit()
         tmp=directory/'summary.tmp'; tmp.write_text(encode(result),encoding='utf-8'); os.replace(tmp,directory/'summary.json'); print(encode(result['coverage']))
