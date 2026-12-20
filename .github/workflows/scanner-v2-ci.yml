@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, release/scanner-v2]
 jobs:
   validate:
     runs-on: ubuntu-latest
