@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from decimal import Decimal
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -66,6 +67,20 @@ def gate(s, candidate):
         and Decimal(candidate['stop_pct'])<5)
 
 
+def notification_integrity(candidate):
+    try:
+        entry, stop = (Decimal(str(candidate[k])) for k in ('entry','stop'))
+        targets = [Decimal(str(x)) for x in candidate['targets']]
+    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+        raise ValueError('missing or invalid levels') from exc
+    if len(targets)!=3 or not all(x.is_finite() and x>0 for x in [entry,stop,*targets]):
+        raise ValueError('invalid levels')
+    if candidate['direction']=='bullish': valid=stop<entry<targets[0]<targets[1]<targets[2]
+    elif candidate['direction']=='bearish': valid=stop>entry>targets[0]>targets[1]>targets[2]
+    else: valid=False
+    if not valid: raise ValueError('invalid direction or levels')
+
+
 def connect(directory):
     directory.mkdir(parents=True,exist_ok=True)
     db=sqlite3.connect(directory/'ai-review.db',timeout=5)
@@ -80,16 +95,28 @@ def review(directory, body):
     candidate=next((c for c in s['new_signals'] if c['id']==body.get('signal_id')),None)
     if candidate is None: raise ValueError('unknown candidate')
     decision=body.get('decision'); reason=body.get('reason')
-    if decision not in ('APPROVE','REJECT','WATCH') or not isinstance(reason,str) or not 1<=len(reason)<=2000: raise ValueError('invalid decision')
-    state='queued' if decision=='APPROVE' and gate(s,candidate) else 'held'
+    if decision not in ('APPROVE','REJECT','WATCH') or not isinstance(reason,str) or not 1<=len(reason.strip())<=2000: raise ValueError('invalid decision')
+    if decision=='APPROVE': notification_integrity(candidate)
+    state={'APPROVE':'queued','REJECT':'invalidated','WATCH':'watching'}[decision]
     payload=canonical({'candidate':candidate,'reason':reason})
     with closing(connect(directory)) as db, db:
+        runtime=directory/'runtime.db'
+        if not runtime.is_file(): raise ValueError('runtime ledger missing')
+        db.execute('ATTACH DATABASE ? AS runtime',(str(runtime),))
         db.execute('BEGIN IMMEDIATE')
         old=db.execute('SELECT snapshot,payload,decision,state FROM reviews WHERE id=?',(candidate['id'],)).fetchone()
-        if old:
-            if old[:3]!=(digest,payload,decision): raise ValueError('immutable review conflict')
-            return old[3]
-        db.execute('INSERT INTO reviews VALUES(?,?,?,?,?,?)',(candidate['id'],digest,payload,decision,state,time.time()))
+        if old and old[:3]==(digest,payload,decision): return old[3]
+        if old and old[2]!='WATCH': raise ValueError('immutable final review conflict')
+        row=db.execute('SELECT payload,outcome FROM runtime.signals WHERE id=?',(candidate['id'],)).fetchone()
+        if row is None or json.loads(row[0])!=candidate: raise ValueError('runtime signal mismatch')
+        outcome=json.loads(row[1])
+        if outcome['state'] not in ('pending','triggered','missing_history'): raise ValueError('signal no longer active')
+        db.execute('CREATE TABLE IF NOT EXISTS review_history(id TEXT,snapshot TEXT,payload TEXT,decision TEXT,created REAL)')
+        db.execute('INSERT INTO review_history VALUES(?,?,?,?,?)',(candidate['id'],digest,payload,decision,time.time()))
+        db.execute('INSERT OR REPLACE INTO reviews VALUES(?,?,?,?,?,?)',(candidate['id'],digest,payload,decision,state,time.time()))
+        if decision=='REJECT':
+            outcome['state']='invalidated'; outcome['reason']=reason
+            db.execute('UPDATE runtime.signals SET outcome=? WHERE id=?',(canonical(outcome),candidate['id']))
     return state
 
 
@@ -122,26 +149,43 @@ def report(directory):
 
 
 def dispatch(directory):
-    # Explicit invocation only. Ambiguous network failures require manual reconciliation.
+    # Retry only explicit Telegram rate-limit refusals; ambiguous sends are not replayed.
     token=os.environ['MEXC_TELEGRAM_BOT_TOKEN']; chat=os.environ['MEXC_TELEGRAM_CHAT_ID']
     with closing(connect(directory)) as db:
-        for key,digest,raw in db.execute("SELECT id,snapshot,payload FROM reviews WHERE state='queued'").fetchall():
-            try: current,s=snapshot(directory)
-            except (ValueError,OSError): current=None
-            c=json.loads(raw)['candidate']
-            if current!=digest or not gate(s,c):
-                with db: db.execute("UPDATE reviews SET state='expired' WHERE id=? AND state='queued'",(key,))
+        with db:
+            db.execute('CREATE TABLE IF NOT EXISTS delivery_attempts(id TEXT PRIMARY KEY, attempts INTEGER NOT NULL, next_at REAL NOT NULL)')
+        rows=db.execute("SELECT id,snapshot,payload,created FROM reviews WHERE state IN ('queued','retry_pending')").fetchall()
+        for key,digest,raw,created in rows:
+            now=time.time()
+            attempt=db.execute('SELECT attempts,next_at FROM delivery_attempts WHERE id=?',(key,)).fetchone()
+            count=attempt[0] if attempt else 0
+            if attempt and attempt[1]>now: continue
+            # Do not silently deliver obsolete trading levels after a prolonged outage.
+            if now-created>900:
+                with db: db.execute("UPDATE reviews SET state='expired' WHERE id=? AND state IN ('queued','retry_pending')",(key,))
                 continue
+            c=json.loads(raw)['candidate']
+            notification_integrity(c)
             with db:
-                claimed=db.execute("UPDATE reviews SET state='sending' WHERE id=? AND state='queued'",(key,)).rowcount
+                claimed=db.execute("UPDATE reviews SET state='sending' WHERE id=? AND state IN ('queued','retry_pending')",(key,)).rowcount
+                if claimed: db.execute('INSERT OR REPLACE INTO delivery_attempts VALUES(?,?,?)',(key,count+1,now))
             if not claimed: continue
+            state='delivery_unknown'; delay=0
             try:
-                message=f"AI-reviewed research alert {c['symbol']} {c['direction']}\nEntry {c['entry']} | SL {c['stop']} | TP {c['targets']}\nID {key}\nNot an order."
+                message=(f"AI-approved research alert {c['symbol']} {c['direction']}\nEntry {c['entry']} | SL {c['stop']} | TP {c['targets']}\nID {key}\nLiquidation verified: {c.get('liquidation_verified',False)}. Research only; not an order.")
                 req=Request('https://api.telegram.org/bot'+token+'/sendMessage',data=canonical({'chat_id':chat,'text':message}).encode(),headers={'Content-Type':'application/json'})
-                with urlopen(req,timeout=15) as response: ok=json.load(response).get('ok') is True
-                state='sent' if ok else 'delivery_unknown'
-            except Exception: state='delivery_unknown'
-            with db: db.execute('UPDATE reviews SET state=? WHERE id=?',(state,key))
+                with urlopen(req,timeout=15) as response: result=json.load(response)
+                state='sent' if result.get('ok') is True else 'delivery_unknown'
+            except HTTPError as exc:
+                if exc.code==429:
+                    try: delay=max(1,int(json.load(exc).get('parameters',{}).get('retry_after',60)))
+                    except (ValueError,TypeError,OSError): delay=60
+                    state='retry_pending' if count+1<5 else 'delivery_failed'
+                elif exc.code in (400,401,403,404): state='delivery_failed'
+            except Exception: pass
+            with db:
+                db.execute('UPDATE reviews SET state=? WHERE id=? AND state=\'sending\'',(state,key))
+                db.execute('UPDATE delivery_attempts SET next_at=? WHERE id=?',(time.time()+delay,key))
 
 
 def handler(directory, token):
