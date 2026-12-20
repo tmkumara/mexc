@@ -19,7 +19,10 @@ READ_MAX_AGE = 15300
 def snapshot(directory, max_age=ACTION_MAX_AGE):
     raw=(directory/'summary.json').read_bytes()
     s=json.loads(raw)
-    age=time.time()-datetime.fromisoformat(s['as_of']).timestamp()
+    timestamp = datetime.fromisoformat(s['as_of'])
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError('snapshot timezone required')
+    age=time.time()-timestamp.timestamp()
     if not 0<=age<=max_age: raise ValueError('stale snapshot')
     return hashlib.sha256(raw).hexdigest(),s
 
@@ -42,7 +45,9 @@ def compact_candidates(s):
     # full timeframe series and other bulky diagnostics from the MCP projection.
     alerts = sorted(s.get('research_alerts', []), key=lambda x: x.get('score', 0), reverse=True)
     ranked = sorted(s.get('ranked', []), key=lambda x: x.get('score', 0), reverse=True)
-    return {'new_signals': s.get('new_signals', []),
+    symbols = {'BTC_USDT', 'ETH_USDT'} | {x['symbol'] for x in alerts[:20]+ranked[:20]+s.get('new_signals', []) if isinstance(x.get('symbol'), str)}
+    return {'timeframes': {k:v for k,v in s.get('timeframes', {}).items() if k in symbols},
+            'new_signals': s.get('new_signals', []),
             'research_alerts': alerts[:20], 'ranked': ranked[:20],
             'counts': {'new_signals': len(s.get('new_signals', [])),
                        'research_alerts': len(alerts), 'ranked': len(ranked)},
@@ -79,6 +84,7 @@ def review(directory, body):
     state='queued' if decision=='APPROVE' and gate(s,candidate) else 'held'
     payload=canonical({'candidate':candidate,'reason':reason})
     with closing(connect(directory)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
         old=db.execute('SELECT snapshot,payload,decision,state FROM reviews WHERE id=?',(candidate['id'],)).fetchone()
         if old:
             if old[:3]!=(digest,payload,decision): raise ValueError('immutable review conflict')
@@ -152,7 +158,7 @@ def handler(directory, token):
             try:
                 if self.path=='/health': self.reply(200,{'status':'ok'})
                 elif self.path=='/v1/market':
-                    s,meta=read_snapshot(directory); self.reply(200,{**meta,'market_regime':s.get('market_regime'),'coverage':s.get('coverage')})
+                    s,meta=read_snapshot(directory); self.reply(200,{**meta,'market_regime':s.get('market_regime'),'coverage':s.get('coverage'),'benchmarks':{k:v for k,v in s.get('timeframes',{}).items() if k in ('BTC_USDT','ETH_USDT')}})
                 elif self.path=='/v1/candidates':
                     s,meta=read_snapshot(directory); self.reply(200,{**meta,'summary':s})
                 elif self.path=='/v1/candidates/compact':

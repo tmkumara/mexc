@@ -3,6 +3,7 @@ import json
 import os
 import urllib.request
 from mcp.server.fastmcp import FastMCP
+from mcp.server.auth.middleware.auth_context import get_access_token
 
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import TransportSecuritySettings
@@ -57,13 +58,20 @@ def get_monthly_report() -> dict:
     return bridge('/v1/report')
 
 
+def require_review_permission():
+    if not _oauth or os.environ.get('MEXC_MCP_ENABLE_WRITES') != '1':
+        raise PermissionError('MCP writes disabled pending acceptance')
+    token = get_access_token()
+    if token is None or not {'mexc:read', 'mexc:review'}.issubset(token.scopes):
+        raise PermissionError('Review scope required')
+
+
 @mcp.tool()
 def submit_ai_review(snapshot: str, signal_id: str, decision: str, reason: str) -> dict:
     """Submit an immutable review through the existing risk gate. No order execution."""
     if decision not in {'APPROVE', 'REJECT', 'WATCH'} or not 1 <= len(reason.strip()) <= 2000:
         raise ValueError('Invalid review')
-    if _oauth or not os.environ.get('MEXC_MCP_ENABLE_WRITES') == '1':
-        raise PermissionError('MCP writes disabled pending acceptance')
+    require_review_permission()
     return bridge('/v1/reviews', dict(snapshot=snapshot, signal_id=signal_id, decision=decision, reason=reason))
 
 
