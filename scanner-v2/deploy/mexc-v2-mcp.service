@@ -1,0 +1,17 @@
+[Unit]
+Description=MEXC V2 loopback MCP adapter
+After=mexc-v2-bridge.service
+Requires=mexc-v2-bridge.service
+[Service]
+User=mexcscanner
+Group=mexcscanner
+WorkingDirectory=/opt/mexc-scanner-v2/current
+EnvironmentFile=/etc/mexc-scanner-v2/bridge.env
+Environment=MEXC_MCP_ENABLE_WRITES=0
+ExecStart=/opt/mexc-scanner-v2/current/venv/bin/python -m mexc_scanner.mcp_server
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+MemoryMax=192M
+[Install]
+WantedBy=multi-user.target

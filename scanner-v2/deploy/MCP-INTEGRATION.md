@@ -1,0 +1,4 @@
+# TASK-0018: local MCP adapter
+This is a staged, loopback-only adapter. Do not expose port 8769 or proxy /mcp publicly until OAuth resource-server validation, scope enforcement and client compatibility are implemented and tested. Local processes are trusted; writes are disabled by default. Review payload schema and report token permissions require live acceptance. Existing bridge remains the risk authority. No automatic orders. The existing installer copies the unit but does not enable it; activate manually after deployment and check port availability. Scheduled ChatGPT compatibility remains unverified.
+
+Phase 2 local acceptance: pinned SDK, in-memory MCP protocol test, installer starts loopback adapter. Public OAuth and HTTPS MCP proxy remain blocked until an identity provider and client registration are configured. Writes remain disabled. No public endpoint should be added yet.
