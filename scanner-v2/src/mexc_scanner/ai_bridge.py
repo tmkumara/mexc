@@ -47,7 +47,7 @@ def compact_candidates(s):
     alerts = sorted(s.get('research_alerts', []), key=lambda x: x.get('score', 0), reverse=True)
     ranked = sorted(s.get('ranked', []), key=lambda x: x.get('score', 0), reverse=True)
     symbols = {'BTC_USDT', 'ETH_USDT'} | {x['symbol'] for x in alerts[:20]+ranked[:20]+s.get('new_signals', []) if isinstance(x.get('symbol'), str)}
-    return {'timeframes': {k:v for k,v in s.get('timeframes', {}).items() if k in symbols},
+    return {'ai_eligible': s.get('ai_eligible', []), 'timeframes': {k:v for k,v in s.get('timeframes', {}).items() if k in symbols},
             'new_signals': s.get('new_signals', []),
             'research_alerts': alerts[:20], 'ranked': ranked[:20],
             'counts': {'new_signals': len(s.get('new_signals', [])),
@@ -173,6 +173,9 @@ def dispatch(directory):
             state='delivery_unknown'; delay=0
             try:
                 message=(f"AI-approved research alert {c['symbol']} {c['direction']}\nEntry {c['entry']} | SL {c['stop']} | TP {c['targets']}\nID {key}\nLiquidation verified: {c.get('liquidation_verified',False)}. Research only; not an order.")
+                if c.get('source')=='chatgpt_ai':
+                    from .telegram_format import format_signal
+                    message = format_signal(c)
                 req=Request('https://api.telegram.org/bot'+token+'/sendMessage',data=canonical({'chat_id':chat,'text':message}).encode(),headers={'Content-Type':'application/json'})
                 with urlopen(req,timeout=15) as response: result=json.load(response)
                 state='sent' if result.get('ok') is True else 'delivery_unknown'
@@ -207,6 +210,12 @@ def handler(directory, token):
                     s,meta=read_snapshot(directory); self.reply(200,{**meta,'summary':s})
                 elif self.path=='/v1/candidates/compact':
                     s,meta=read_snapshot(directory); self.reply(200,{**meta,'summary':compact_candidates(s)})
+                elif self.path.startswith('/v1/symbol/'):
+                    from .ai_first import symbol_context
+                    self.reply(200,symbol_context(directory,self.path.rsplit('/',1)[1]))
+                elif self.path.startswith('/v1/risk/'):
+                    from .ai_first import contract_risk
+                    self.reply(200,contract_risk(directory,self.path.rsplit('/',1)[1]))
                 elif self.path=='/v1/report': self.reply(200,report(directory))
                 else: self.reply(404,{'error':'not found'})
             except (ValueError,OSError,sqlite3.Error): self.reply(503,{'error':'data unavailable'})
@@ -218,6 +227,9 @@ def handler(directory, token):
                 body=json.loads(self.rfile.read(n))
                 if not isinstance(body,dict): raise ValueError('object required')
                 if self.path=='/v1/reviews': self.reply(200,{'state':review(directory,body)})
+                elif self.path=='/v1/ai-signals':
+                    from .ai_first import submit
+                    self.reply(200,submit(directory,body))
                 elif self.path=='/v1/journal': self.reply(200,journal(directory,body))
                 else: self.reply(404,{'error':'not found'})
             except (ValueError,KeyError,TypeError,ArithmeticError,sqlite3.IntegrityError): self.reply(400,{'error':'invalid or conflicting request'})
