@@ -4,8 +4,22 @@ import os
 import urllib.request
 from mcp.server.fastmcp import FastMCP
 
+from mcp.server.auth.settings import AuthSettings
+from mcp.server.transport_security import TransportSecuritySettings
+from mexc_scanner.oauth_verifier import OAuthVerifier, ISSUER, RESOURCE
+
+_oauth = os.environ.get('MEXC_MCP_OAUTH') == '1'
+_options = {}
+if _oauth:
+    _options = dict(token_verifier=OAuthVerifier(),
+                    auth=AuthSettings(issuer_url=ISSUER, resource_server_url=RESOURCE,
+                                      required_scopes=['mexc:read'], validate_token_resource=True),
+                    transport_security=TransportSecuritySettings(
+                        enable_dns_rebinding_protection=True,
+                        allowed_hosts=['signal.buddieszone.lk', '127.0.0.1:8769'],
+                        allowed_origins=['https://signal.buddieszone.lk']))
 mcp = FastMCP("MEXC Signal V2", host="127.0.0.1", port=8769,
-              stateless_http=True, json_response=True)
+              stateless_http=True, json_response=True, **_options)
 
 
 def bridge(path, body=None):
@@ -48,7 +62,7 @@ def submit_ai_review(snapshot: str, signal_id: str, decision: str, reason: str) 
     """Submit an immutable review through the existing risk gate. No order execution."""
     if decision not in {'APPROVE', 'REJECT', 'WATCH'} or not 1 <= len(reason.strip()) <= 2000:
         raise ValueError('Invalid review')
-    if not os.environ.get('MEXC_MCP_ENABLE_WRITES') == '1':
+    if _oauth or not os.environ.get('MEXC_MCP_ENABLE_WRITES') == '1':
         raise PermissionError('MCP writes disabled pending acceptance')
     return bridge('/v1/reviews', dict(snapshot=snapshot, signal_id=signal_id, decision=decision, reason=reason))
 
