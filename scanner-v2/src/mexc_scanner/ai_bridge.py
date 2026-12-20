@@ -216,6 +216,13 @@ def handler(directory, token):
                 elif self.path.startswith('/v1/risk/'):
                     from .ai_first import contract_risk
                     self.reply(200,contract_risk(directory,self.path.rsplit('/',1)[1]))
+                elif self.path=='/v1/overview':
+                    from .batch_context import overview
+                    self.reply(200,overview(directory))
+                elif self.path.startswith('/v1/batch/'):
+                    from .batch_context import batch
+                    _,_,_,digest,symbols=self.path.split('/')
+                    self.reply(200,batch(directory,symbols.split(','),digest))
                 elif self.path=='/v1/report': self.reply(200,report(directory))
                 else: self.reply(404,{'error':'not found'})
             except (ValueError,OSError,sqlite3.Error): self.reply(503,{'error':'data unavailable'})
