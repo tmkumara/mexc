@@ -1,0 +1,34 @@
+name: V2 Server Diagnostics
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostics:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          command_timeout: 5m
+          script: |
+            set -eu
+            date -Is
+            free -h
+            df -h /
+            for unit in mexc-v2-mcp mexc-v2-bridge mexc-v2-readiness mexc-v2-dashboard mexc-v2-scan mexc-v2-delivery; do
+              echo "=== $unit ==="
+              systemctl show "$unit.service" -p ActiveState -p SubState -p Result -p ExecMainStatus -p NRestarts -p MemoryCurrent
+              # Only systemd lifecycle messages; never export application payloads or credentials.
+              journalctl -u "$unit.service" _PID=1 -n 30 --no-pager -o short-iso
+            done
+            systemctl list-timers --all --no-pager | grep mexc-v2 || true
+            for unit in mexc-bot mexc-dashboard mexc-manual-signals mexc-paper-observer; do
+              systemctl show "$unit.service" -p Id -p ActiveState -p UnitFileState
+            done
+            curl -s --max-time 10 -o /dev/null -w 'MCP HTTP %{http_code}\n' https://signal.buddieszone.lk/mcp
+            curl -s --max-time 10 -o /dev/null -w 'Dashboard unauthenticated HTTP %{http_code}\n' https://signal.buddieszone.lk/dashboard/api/data
