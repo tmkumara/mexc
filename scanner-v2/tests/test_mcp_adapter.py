@@ -6,7 +6,7 @@ def test_read_routes(monkeypatch):
     monkeypatch.setattr(adapter, 'bridge', lambda path: {'path': path})
     assert adapter.get_health()['path'] == '/health'
     assert adapter.get_market_context()['path'] == '/v1/market'
-    assert adapter.get_candidates()['path'] == '/v1/candidates'
+    assert adapter.get_candidates()['path'] == '/v1/candidates/compact'
 
 
 def test_writes_disabled(monkeypatch):

@@ -12,12 +12,42 @@ def canonical(x):
     return json.dumps(x,sort_keys=True,separators=(',',':'),allow_nan=False)
 
 
-def snapshot(directory):
+ACTION_MAX_AGE = 900
+READ_MAX_AGE = 15300
+
+
+def snapshot(directory, max_age=ACTION_MAX_AGE):
     raw=(directory/'summary.json').read_bytes()
     s=json.loads(raw)
     age=time.time()-datetime.fromisoformat(s['as_of']).timestamp()
-    if not 0<=age<=900: raise ValueError('stale snapshot')
+    if not 0<=age<=max_age: raise ValueError('stale snapshot')
     return hashlib.sha256(raw).hexdigest(),s
+
+
+
+def read_snapshot(directory):
+    digest, s = snapshot(directory, READ_MAX_AGE)
+    age = time.time() - datetime.fromisoformat(s['as_of']).timestamp()
+    if not 0 <= age <= READ_MAX_AGE:
+        raise ValueError('stale snapshot')
+    return s, {'snapshot': digest, 'as_of': s['as_of'],
+               'age_seconds': round(age, 3),
+               'freshness': 'fresh' if age <= ACTION_MAX_AGE else 'historical',
+               'action_fresh': age <= ACTION_MAX_AGE,
+               'read_max_age_seconds': READ_MAX_AGE}
+
+
+def compact_candidates(s):
+    # Keep complete signal records and all review identifiers. Omit raw geometry,
+    # full timeframe series and other bulky diagnostics from the MCP projection.
+    alerts = sorted(s.get('research_alerts', []), key=lambda x: x.get('score', 0), reverse=True)
+    ranked = sorted(s.get('ranked', []), key=lambda x: x.get('score', 0), reverse=True)
+    return {'new_signals': s.get('new_signals', []),
+            'research_alerts': alerts[:20], 'ranked': ranked[:20],
+            'counts': {'new_signals': len(s.get('new_signals', [])),
+                       'research_alerts': len(alerts), 'ranked': len(ranked)},
+            'limitations': s.get('limitations', []),
+            'market_regime': s.get('market_regime'), 'coverage': s.get('coverage')}
 
 
 def gate(s, candidate):
@@ -122,9 +152,11 @@ def handler(directory, token):
             try:
                 if self.path=='/health': self.reply(200,{'status':'ok'})
                 elif self.path=='/v1/market':
-                    digest,s=snapshot(directory); self.reply(200,{'snapshot':digest,'as_of':s.get('as_of'),'market_regime':s.get('market_regime'),'coverage':s.get('coverage')})
+                    s,meta=read_snapshot(directory); self.reply(200,{**meta,'market_regime':s.get('market_regime'),'coverage':s.get('coverage')})
                 elif self.path=='/v1/candidates':
-                    digest,s=snapshot(directory); self.reply(200,{'snapshot':digest,'summary':s})
+                    s,meta=read_snapshot(directory); self.reply(200,{**meta,'summary':s})
+                elif self.path=='/v1/candidates/compact':
+                    s,meta=read_snapshot(directory); self.reply(200,{**meta,'summary':compact_candidates(s)})
                 elif self.path=='/v1/report': self.reply(200,report(directory))
                 else: self.reply(404,{'error':'not found'})
             except (ValueError,OSError,sqlite3.Error): self.reply(503,{'error':'data unavailable'})

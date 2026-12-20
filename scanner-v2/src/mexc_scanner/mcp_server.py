@@ -47,8 +47,8 @@ def get_market_context() -> dict:
 
 @mcp.tool()
 def get_candidates() -> dict:
-    """Read current candidate snapshot; do not treat patterns as approved trades."""
-    return bridge('/v1/candidates')
+    """Read compact candidate snapshot. Historical snapshots are research only; rankings and alerts are limited to 20 each."""
+    return bridge('/v1/candidates/compact')
 
 
 @mcp.tool()
