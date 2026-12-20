@@ -1,0 +1,21 @@
+name: Scanner V2 validation
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, release/scanner-v2]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scanner-v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e '.[dev]' -r requirements-dashboard.txt numpy==2.3.5 pandas==2.2.3
+      - run: pip check
+      - run: python -m pytest -q
+      - run: python -m compileall -q src

@@ -1,0 +1,8 @@
+# Retired: deployment is coordinated by deploy.yml.
+name: Retired scanner deployment
+on: workflow_dispatch
+jobs:
+  retired:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Use Deploy to Server workflow"

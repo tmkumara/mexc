@@ -1,0 +1,14 @@
+[Unit]
+Description=MEXC local review bridge
+After=network.target
+[Service]
+User=mexcscanner
+WorkingDirectory=/opt/mexc-scanner-v2/current
+EnvironmentFile=/etc/mexc-scanner-v2/bridge.env
+ExecStart=/opt/mexc-scanner-v2/current/venv/bin/python -m mexc_scanner.ai_bridge serve --directory /var/lib/mexc-scanner-v2 --port 8767
+Restart=on-failure
+MemoryMax=128M
+NoNewPrivileges=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target

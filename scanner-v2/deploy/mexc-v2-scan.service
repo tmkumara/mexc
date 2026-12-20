@@ -1,0 +1,12 @@
+[Unit]
+Description=MEXC V2 completed candle scan
+After=network-online.target
+[Service]
+Type=oneshot
+User=mexcscanner
+WorkingDirectory=/opt/mexc-scanner-v2/current
+ExecStart=/opt/mexc-scanner-v2/current/venv/bin/python -m mexc_scanner.runtime_scan --config /opt/mexc-scanner-v2/current/config/default.yaml --directory /var/lib/mexc-scanner-v2 scan-once
+TimeoutStartSec=900
+MemoryMax=512M
+NoNewPrivileges=true
+PrivateTmp=true
