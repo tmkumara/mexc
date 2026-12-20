@@ -95,5 +95,18 @@ def submit_ai_signal(snapshot: str, symbol: str, direction: str, entry: str, sto
     require_review_permission()
     return bridge('/v1/ai-signals',dict(snapshot=snapshot,symbol=symbol,direction=direction,entry=entry,stop=stop,targets=targets,reason=reason))
 
+@mcp.tool()
+def get_full_market_overview() -> dict:
+    """Read all ranked candidates, alerts and market summaries in one snapshot."""
+    return bridge('/v1/overview')
+
+@mcp.tool()
+def get_batch_symbol_context(symbols: list[str], snapshot: str) -> dict:
+    """Read up to six eligible symbols with candles and contract risk from one snapshot."""
+    import re
+    if not 1 <= len(symbols) <= 6 or len(set(symbols)) != len(symbols) or not all(re.fullmatch(r'[A-Z0-9_]{1,64}', s) for s in symbols) or not re.fullmatch(r'[a-f0-9]{64}', snapshot):
+        raise ValueError('invalid batch request')
+    return bridge('/v1/batch/'+snapshot+'/'+','.join(symbols))
+
 if __name__ == '__main__':
     mcp.run(transport='streamable-http')
