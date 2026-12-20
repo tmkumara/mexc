@@ -75,5 +75,25 @@ def submit_ai_review(snapshot: str, signal_id: str, decision: str, reason: str) 
     return bridge('/v1/reviews', dict(snapshot=snapshot, signal_id=signal_id, decision=decision, reason=reason))
 
 
+@mcp.tool()
+def get_symbol_context(symbol: str) -> dict:
+    """Read eligible symbol completed 4H candles and technical evidence."""
+    import re
+    if not re.fullmatch(r'[A-Z0-9_]{1,64}',symbol): raise ValueError('invalid symbol')
+    return bridge('/v1/symbol/'+symbol)
+
+@mcp.tool()
+def get_contract_risk(symbol: str) -> dict:
+    """Read available contract specifications; not a verified liquidation quote."""
+    import re
+    if not re.fullmatch(r'[A-Z0-9_]{1,64}',symbol): raise ValueError('invalid symbol')
+    return bridge('/v1/risk/'+symbol)
+
+@mcp.tool()
+def submit_ai_signal(snapshot: str, symbol: str, direction: str, entry: str, stop: str, targets: list[str], reason: str) -> dict:
+    """Persist an AI-authored hypothetical research plan and queue Telegram. No orders."""
+    require_review_permission()
+    return bridge('/v1/ai-signals',dict(snapshot=snapshot,symbol=symbol,direction=direction,entry=entry,stop=stop,targets=targets,reason=reason))
+
 if __name__ == '__main__':
     mcp.run(transport='streamable-http')
