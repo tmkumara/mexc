@@ -32,16 +32,25 @@ def levels(r, rows, indicator):
     return dict(id=hashlib.sha256(f"{r['symbol']}|{r['time']}|{r['direction']}".encode()).hexdigest(),symbol=r['symbol'],direction=r['direction'],signal_time=rows[-1].close_time.isoformat(),entry=str(entry),stop=str(stop),targets=list(map(str,targets)),rr=[1,2,3],stop_pct=str(pct),target_pct=[str(pct*k) for k in (1,2,3)],gross_roi_20x=[str(pct*k*20) for k in (1,2,3)],gross_stop_roi_20x=str(-pct*20),leverage=20,margin_mode='isolated',liquidation=None,leverage_warning='Unsuitable: stop distance >= 5%' if pct>=5 else 'Liquidation not verified; stop protection not guaranteed',score=r['score'],patterns=r['patterns'],rsi=str(indicator.rsi),relative_volume=str(indicator.relative_volume),status='research_only',trade_eligible=False,liquidation_verified=False)
 
 def outcome(s, rows, now):
-    start=datetime.fromisoformat(s['signal_time']); expiry=start+timedelta(days=7)
-    expected=start; triggered_at=None; hits=0
+    start = datetime.fromisoformat(s.get('approved_at', s['signal_time']))
+    expiry = start + timedelta(days=7)
+
+    boundary = start.replace(hour=start.hour // 4 * 4, minute=0, second=0, microsecond=0)
+    expected = boundary
+    triggered_at = None
+    hits = 0
     entry=D(s['entry']); stop=D(s['stop']); targets=list(map(D,s['targets'])); long=s['direction']=='bullish'
     def result(state):
         return dict(state=state,targets_hit=hits,triggered_at=triggered_at.isoformat() if triggered_at else None)
     for b in rows:
-        if b.open_time<start: continue
-        if b.close_time>min(now,expiry): break
+        if b.open_time < boundary: continue
+        if b.close_time > now or b.open_time >= expiry: break
         if b.open_time!=expected: return result('missing_history')
         expected=b.close_time
+        if b.open_time < start or b.close_time > expiry:
+            if b.low <= entry <= b.high:
+                return result('ambiguous')
+            continue
         reached=sum(b.high>=t if long else b.low<=t for t in targets)
         stopped=b.low<=stop if long else b.high>=stop
         if triggered_at is None:

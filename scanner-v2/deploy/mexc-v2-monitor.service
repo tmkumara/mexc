@@ -1,0 +1,20 @@
+[Unit]
+Description=MEXC completed 15-minute pending setup monitor
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=mexcscanner
+Group=mexcscanner
+WorkingDirectory=/opt/mexc-scanner-v2/current
+ExecStart=/opt/mexc-scanner-v2/current/venv/bin/python -m mexc_scanner.pending_setups --directory /var/lib/mexc-scanner-v2
+TimeoutStartSec=120
+MemoryMax=128M
+CPUQuota=45%
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/mexc-scanner-v2

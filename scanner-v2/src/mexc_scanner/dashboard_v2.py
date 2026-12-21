@@ -36,6 +36,21 @@ def data():
                 for k in ('payload','outcome'):
                     if k in r:r[k]=json.loads(r[k])
         except (sqlite3.Error,ValueError) as e: result[key]=None; result['errors'][key]='Unavailable: '+type(e).__name__
+    try:
+        result['pending'] = rows('ai-review.db',
+            """SELECT p.id,p.symbol,p.direction,p.state,p.expires,
+                      CASE WHEN json_array_length(p.candles)>0 THEN p.checkpoint END AS checkpoint,
+                      p.monitor_error,
+                      p.signal_id,o.state AS delivery,o.message_id
+               FROM pending_setup p LEFT JOIN pending_outbox o ON p.id=o.setup_id
+               ORDER BY CASE WHEN p.state IN ('PENDING','MONITORING','CONFIRMATION_DETECTED',
+                                               'AWAITING_AI_REVALIDATION') THEN 0 ELSE 1 END,
+                        p.created DESC LIMIT 100""")
+        monitor = rows('ai-review.db','SELECT observed,errors FROM pending_monitor_health WHERE id=1')
+        result['pending_monitor'] = monitor[0] if monitor else None
+    except sqlite3.Error:
+        result['pending'] = None
+        result['pending_monitor'] = None
     return result
 
 class Handler(BaseHTTPRequestHandler):

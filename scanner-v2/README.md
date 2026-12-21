@@ -60,3 +60,7 @@ From the repository root using Python 3.12 on Windows:
     .\.venv\Scripts\python.exe -m mexc_scanner check-config
 
 The start and health commands currently verify initialization only. No market scanner runtime is implemented. The dependency snapshot is Windows-specific, not a cross-platform lock.
+
+## V2.2 pending setups
+
+See the [pending setup architecture and operations guide](docs/PENDING_V22.md) and the [scheduler prompt](docs/SCHEDULER_V22.md).

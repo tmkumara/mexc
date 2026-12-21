@@ -1,5 +1,5 @@
 'use strict';
-const $=id=>document.getElementById(id);let model=null,page='Overview',query='',sort='score',reverse=true;const pages=['Overview','Charts','Scanner','Patterns','RSI','Signals','AI reviews','Telegram','Journal','Reports','System'];
+const $=id=>document.getElementById(id);let model=null,page='Overview',query='',sort='score',reverse=true;const pages=['Overview','Charts','Scanner','Patterns','RSI','Signals','Pending setups','AI reviews','Telegram','Journal','Reports','System'];
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n}
 function panel(title){const p=el('div',undefined,'panel');p.append(el('h2',title));$('content').append(p);return p}
 function metric(p,label,value){const n=el('div',undefined,'panel');n.append(el('small',label),el('div',value??'â€”','metric'));p.append(n)}
@@ -14,6 +14,17 @@ if(page==='Scanner')table(p,s.ranked,[['Symbol','symbol'],['Direction','directio
 if(page==='Patterns')table(p,s.research_alerts,[['Symbol','symbol'],['Pattern','pattern'],['Status','kind'],['Score','score'],['Trigger','trigger']]);
 if(page==='RSI'){const heat=el('div',undefined,'heat');for(const [symbol,v] of Object.entries(s.dashboard_indicators||{})){const r=Number(v.rsi);const b=el('button',symbol+' ?? '+(Number.isFinite(r)?r.toFixed(1):'???'),r>=70?'hot':r<=30?'cold':r>=50?'warm':'cool');b.onclick=()=>{selectedSymbol=symbol;page='Charts';render()};heat.append(b)}p.append(heat)}
 if(page==='RSI')table(p,Object.entries(s.dashboard_indicators||s.benchmarks||{}).map(([symbol,v])=>({symbol,...v})),[['Symbol','symbol'],['RSI','rsi'],['ATR','atr'],['Volume ratio','relative_volume']]);
+if (page === 'Pending setups') {
+    const monitor = model.pending_monitor;
+    const utc = epoch => epoch ? new Date(epoch * 1000).toISOString() : undefined;
+    p.append(el('p', monitor ? `Last cycle ${utc(monitor.observed)} · ${monitor.errors} errors` :
+        'Monitoring status unavailable'));
+    const setups = model.pending?.map(setup => ({...setup, expires: utc(setup.expires),
+        candle: setup.checkpoint ? utc(setup.checkpoint + 900) : undefined})) ?? null;
+    table(p, setups, [['Setup ID','id'],['Symbol','symbol'],['Direction','direction'],['State','state'],
+        ['Expires','expires'],['Last 15M close','candle'],['Monitor error','monitor_error'],
+        ['Telegram','delivery'],['Message ID','message_id'],['Signal ID','signal_id']]);
+}
 if(page==='Signals')table(p,model.signals,[['Symbol','payload.symbol'],['Direction','payload.direction'],['Entry','payload.entry'],['Stop','payload.stop'],['Targets','payload.targets'],['Outcome','outcome.state']]);
 if(page==='AI reviews')table(p,model.reviews,[['Symbol','payload.candidate.symbol'],['Decision','decision'],['State','state'],['Reason','payload.reason']]);
 if(page==='Telegram')table(p,model.reviews?.filter(r=>r.decision==='APPROVE')??null,[['Symbol','payload.candidate.symbol'],['Delivery','state'],['ID','id']]);
