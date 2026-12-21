@@ -1,0 +1,10 @@
+[Unit]
+Description=Check MEXC pending setups after each completed 15-minute candle
+
+[Timer]
+OnCalendar=*-*-* *:00,15,30,45:55 UTC
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

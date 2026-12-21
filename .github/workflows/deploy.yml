@@ -47,7 +47,7 @@ jobs:
             trap 'rm -rf "$tmp"' EXIT
             git -C "$repo" archive "$RELEASE_SHA" scanner-v2 | tar -x -C "$tmp"
             bash "$tmp/scanner-v2/deploy/install.sh"
-            for unit in mexc-v2-mcp.service mexc-v2-bridge.service mexc-v2-scan.timer mexc-v2-delivery.timer; do
+            for unit in mexc-v2-mcp.service mexc-v2-bridge.service mexc-v2-scan.timer mexc-v2-delivery.timer mexc-v2-monitor.timer; do
               systemctl is-active "$unit"
             done
             if test -s /etc/mexc-scanner-v2/dashboard.env; then

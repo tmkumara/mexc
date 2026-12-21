@@ -108,5 +108,52 @@ def get_batch_symbol_context(symbols: list[str], snapshot: str) -> dict:
         raise ValueError('invalid batch request')
     return bridge('/v1/batch/'+snapshot+'/'+','.join(symbols))
 
+def require_pending_read():
+    token = get_access_token()
+    if not _oauth or token is None or 'mexc:read' not in token.scopes:
+        raise PermissionError('Read scope required')
+
+
+@mcp.tool()
+def submit_pending_setup(request_id: str, snapshot: str, symbol: str, direction: str,
+                         category: str, entry_low: str, entry_high: str, rule: dict,
+                         invalidation: str, expires: int, reason: str,
+                         targets: list[str] | None = None) -> dict:
+    """Register an AI-authored conditional setup. Expires is Unix seconds."""
+    require_review_permission()
+    return bridge('/v1/pending', dict(request_id=request_id, snapshot=snapshot, symbol=symbol,
+                  direction=direction, category=category, entry_low=entry_low, entry_high=entry_high,
+                  rule=rule, invalidation=invalidation, expires=expires, reason=reason,
+                  targets=targets or []))
+
+
+@mcp.tool()
+def get_pending_setups(state: str = 'active', limit: int = 20, offset: int = 0) -> dict:
+    """List pending setups, confirmation events, delivery status and monitoring health."""
+    from urllib.parse import urlencode
+    require_pending_read()
+    return bridge('/v1/pending?' + urlencode(dict(state=state, limit=limit, offset=offset)))
+
+
+@mcp.tool()
+def get_pending_setup_context(setup_id: str) -> dict:
+    """Read current 15M evidence, 4H context and an evidence ID when eligible."""
+    from .pending_revalidation import check_id
+    require_pending_read()
+    check_id(setup_id)
+    return bridge('/v1/pending/' + setup_id)
+
+
+@mcp.tool()
+def resolve_pending_setup(setup_id: str, decision: str, reason: str, event_id: str,
+                          evidence_id: str | None = None, signal: dict | None = None) -> dict:
+    """Approve with a fresh evidence ID and AI-authored plan, reject, or continue."""
+    from .pending_revalidation import check_id
+    require_review_permission()
+    check_id(setup_id)
+    return bridge('/v1/pending/' + setup_id, dict(decision=decision, reason=reason,
+                  event_id=event_id, evidence_id=evidence_id, signal=signal))
+
+
 if __name__ == '__main__':
     mcp.run(transport='streamable-http')

@@ -48,6 +48,6 @@ def submit(directory, body):
             if old[0]!=payload: raise ValueError('immutable AI plan conflict')
             return dict(id=key,state=old[1])
         if bridge.snapshot(directory)[0]!=digest: raise ValueError('snapshot changed')
-        db.execute('INSERT INTO runtime.signals VALUES(?,?,?)',(key,bridge.canonical(c),bridge.canonical(dict(state='pending',targets_hit=0))))
+        db.execute('INSERT INTO runtime.signals VALUES(?,?,?)',(key,bridge.canonical(dict(c,approved_at=datetime.now(start.tzinfo).isoformat())),bridge.canonical(dict(state='pending',targets_hit=0))))
         db.execute('INSERT INTO reviews VALUES(?,?,?,?,?,?)',(key,digest,payload,'APPROVE','queued',time.time()))
     return dict(id=key,state='queued')

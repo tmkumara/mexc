@@ -7,10 +7,12 @@ def format_signal(c):
     entry, stop = Decimal(c['entry']), Decimal(c['stop'])
     risk = abs(entry-stop)
     direction = '\U0001f7e2 LONG' if c['direction']=='bullish' else '\U0001f534 SHORT'
+    timeframe = '4H + 15M' if c.get('setup_id') else '4H'
+    time_label = 'AI approval time' if c.get('setup_id') else 'Candle close'
     lines = ['\U0001f4ca MEXC AI SIGNAL ENGINE', '',
              f"{direction} | {c['symbol'].replace('_','/')}",
-             '4H | AI research signal', f"Signal ID: {c['id']}",
-             f"Candle close: {c['signal_time']}", '',
+             f"{timeframe} | AI research signal", f"Signal ID: {c['id']}",
+             f"{time_label}: {c['signal_time']}", '',
              f'\U0001f3af Entry: {price(entry)} USDT', '', '\U0001f4b0 TAKE PROFIT']
     for i,t in enumerate(c['targets'],1):
         rr=abs(Decimal(t)-entry)/risk

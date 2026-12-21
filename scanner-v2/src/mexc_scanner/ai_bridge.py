@@ -223,6 +223,18 @@ def handler(directory, token):
                     from .batch_context import batch
                     _,_,_,digest,symbols=self.path.split('/')
                     self.reply(200,batch(directory,symbols.split(','),digest))
+                elif self.path=='/v1/pending' or self.path.startswith('/v1/pending?'):
+                    from urllib.parse import parse_qs, urlsplit
+                    from .pending_revalidation import list_setups
+                    query = parse_qs(urlsplit(self.path).query, max_num_fields=3, strict_parsing=True)
+                    if set(query) - {'state', 'limit', 'offset'} or any(len(v) != 1 for v in query.values()):
+                        raise ValueError('invalid pending filter')
+                    self.reply(200, list_setups(directory, query.get('state',['active'])[0],
+                                               int(query.get('limit',['20'])[0]),
+                                               int(query.get('offset',['0'])[0])))
+                elif self.path.startswith('/v1/pending/'):
+                    from .pending_revalidation import context
+                    self.reply(200, context(directory, self.path.removeprefix('/v1/pending/')))
                 elif self.path=='/v1/report': self.reply(200,report(directory))
                 else: self.reply(404,{'error':'not found'})
             except (ValueError,OSError,sqlite3.Error): self.reply(503,{'error':'data unavailable'})
@@ -237,6 +249,12 @@ def handler(directory, token):
                 elif self.path=='/v1/ai-signals':
                     from .ai_first import submit
                     self.reply(200,submit(directory,body))
+                elif self.path=='/v1/pending':
+                    from .pending_setups import submit
+                    self.reply(200, submit(directory, body))
+                elif self.path.startswith('/v1/pending/'):
+                    from .pending_revalidation import resolve
+                    self.reply(200, resolve(directory, self.path.removeprefix('/v1/pending/'), body))
                 elif self.path=='/v1/journal': self.reply(200,journal(directory,body))
                 else: self.reply(404,{'error':'not found'})
             except (ValueError,KeyError,TypeError,ArithmeticError,sqlite3.IntegrityError): self.reply(400,{'error':'invalid or conflicting request'})
@@ -247,7 +265,10 @@ def handler(directory, token):
 def main():
     p=argparse.ArgumentParser(); p.add_argument('command',choices=['serve','dispatch','report']); p.add_argument('--directory',type=Path,default=Path('data/runtime')); p.add_argument('--port',type=int,default=8767); a=p.parse_args()
     if a.command=='report': print(canonical(report(a.directory)))
-    elif a.command=='dispatch': dispatch(a.directory)
+    elif a.command=='dispatch':
+        dispatch(a.directory)
+        from .pending_delivery import dispatch as dispatch_pending
+        dispatch_pending(a.directory)
     else:
         token=os.environ.get('MEXC_AI_REVIEW_TOKEN','')
         if len(token)<32: raise SystemExit('MEXC_AI_REVIEW_TOKEN must contain at least 32 characters')
