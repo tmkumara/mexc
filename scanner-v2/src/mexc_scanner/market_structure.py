@@ -4,9 +4,13 @@ from decimal import Decimal as D, localcontext
 from mexc_scanner.exchange.reconciliation import expected_open
 
 
-def structure(rows, clock, delay=30, wing=2, atr_fraction=D('0.10')):
+def structure(rows, clock, delay=30, wing=2, atr_fraction=D('0.10'), *, left=None, right=None):
     rows=tuple(rows)
-    if type(wing) is not int or wing<1 or wing>20 or not atr_fraction.is_finite() or atr_fraction<0:
+    left = wing if left is None else left
+    right = wing if right is None else right
+    if any(type(width) is not int or not 1 <= width <= 20 for width in (left, right)):
+        raise ValueError('Invalid pivot window')
+    if not atr_fraction.is_finite() or atr_fraction < 0:
         raise ValueError('Invalid policy')
     if not rows or clock.utcoffset() is None or rows[-1].open_time!=expected_open(clock,delay):
         raise ValueError('Missing or stale history')
@@ -40,8 +44,8 @@ def structure(rows, clock, delay=30, wing=2, atr_fraction=D('0.10')):
                     elif wick:
                         events.append(dict(symbol=r.symbol,time=r.open_time,kind='wick_probe',direction=direction,level=p,pivot_time=level['pivot_time']))
             prior_atr=atr
-            if i<2*wing: continue
-            j=i-wing; pivot=rows[j]; neighbors=rows[j-wing:j]+rows[j+1:i+1]
+            if i < left + right: continue
+            j=i-right; pivot=rows[j]; neighbors=rows[j-left:j]+rows[j+1:i+1]
             for side in ('high','low'):
                 p=getattr(pivot,side)
                 if not all(p>n.high if side=='high' else p<n.low for n in neighbors): continue

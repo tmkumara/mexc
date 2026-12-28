@@ -59,3 +59,7 @@ TASK-0006: IN_PROGRESS, indicator baseline regression passed; review output/task
 - TASK-0009 through TASK-0012 research baseline checks passed; final review and Git closure pending.
 
 - TASK-0013?0016 research baseline checks passed; full production acceptance and Git closure pending. TASK-0017 not started.
+
+## MEXC Scanner V2.3
+
+Local release candidate and production acceptance gaps are recorded in [V2.3 release notes](releases/V2.3.md).

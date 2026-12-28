@@ -26,7 +26,7 @@ def rows(db,sql):
         return [dict(r) for r in c.execute(sql)]
 
 def data():
-    s=json.loads((STATE/'summary.json').read_text(encoding='utf-8')); s.pop('dashboard_candles',None); from datetime import datetime
+    s=json.loads((STATE/'summary.json').read_text(encoding='utf-8')); s.pop('dashboard_candles',None); s.pop('validation_volume_contracts',None); from datetime import datetime
     age=time.time()-datetime.fromisoformat(s['as_of']).timestamp()
     result={'summary':s,'age':age,'action_fresh':0<=age<=900,'errors':{}}
     for key,db,sql in [('signals','runtime.db','SELECT id,payload,outcome FROM signals LIMIT 1000'),('reviews','ai-review.db','SELECT id,decision,state,payload,created FROM reviews ORDER BY created DESC LIMIT 1000'),('journal','ai-review.db','SELECT payload FROM journal LIMIT 1000'),('delivery','ai-review.db','SELECT * FROM delivery_attempts LIMIT 1000')]:

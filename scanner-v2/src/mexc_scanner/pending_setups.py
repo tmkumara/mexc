@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 from contextlib import closing
+from datetime import datetime, timezone
 from decimal import Decimal
 import hashlib
 import json
@@ -15,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import ai_bridge as bridge
 from .exchange.http_client import ExchangeResponseError, MexcHttpClient
+from .validation_evidence import check_tick, require_action_evidence
 
 INTERVAL = 900
 PUBLICATION_DELAY = 45
@@ -146,8 +148,19 @@ def submit(directory, body):
         digest, snapshot = bridge.snapshot(directory)
         now = time.time()
         expire(db, now)
-        if digest != setup.snapshot or setup.symbol not in snapshot.get("ai_eligible", []):
-            raise ValueError("snapshot mismatch or ineligible symbol")
+        if digest != setup.snapshot:
+            raise ValueError("snapshot mismatch")
+        if setup.symbol not in snapshot.get("ai_eligible", []):
+            raise ValueError("symbol not eligible")
+        require_action_evidence(snapshot, setup.symbol, datetime.fromtimestamp(now, timezone.utc))
+        check_tick(snapshot, setup.symbol, (setup.entry_low, setup.entry_high,
+                   setup.rule.level, setup.invalidation, *(setup.targets or ())))
+        existing = db.execute(
+            f"SELECT 1 FROM pending_setup WHERE symbol=? AND direction=? AND state IN ('{ACTIVE_SQL}')",
+            (setup.symbol, setup.direction),
+        ).fetchone()
+        if existing:
+            raise sqlite3.IntegrityError("duplicate setup")
         if not now + INTERVAL <= setup.expires <= now + MAX_LIFETIME:
             raise ValueError("invalid expiry")
         count = db.execute(f"SELECT count(*) FROM pending_setup WHERE state IN ('{ACTIVE_SQL}')").fetchone()[0]

@@ -130,7 +130,26 @@ async def scan(config, directory):
                 if p['symbol'] in histories: db.execute('UPDATE signals SET outcome=? WHERE id=?',(encode(outcome(p,histories[p['symbol']],clock)),key))
             ledger=[dict(signal=json.loads(p),outcome=json.loads(o)) for p,o in db.execute('SELECT payload,outcome FROM signals')]
             # Legacy ledger retained; no automatic signal proposals.
-            result=dict(ai_eligible=sorted(selected & indicators.keys()),contract_risk={c['symbol']:{k:c.get(k) for k in ('symbol','contractSize','priceUnit','volUnit','minVol','maxVol','maxLeverage','maintenanceMarginRate','initialMarginRate','riskLimitType')} for c in raw if c.get('symbol') in selected},dashboard_candles={k:[[b.open_time.isoformat(),str(b.open),str(b.high),str(b.low),str(b.close)] for b in v[-250:]] for k,v in histories.items() if k in indicators},dashboard_indicators={k:asdict(v) for k,v in indicators.items()},as_of=clock.isoformat(),status='partial',timeframes=frames,timeframe_errors=timeframe_errors,market_regime=market_regime,research_alerts=research_alerts,coverage=dict(contracts=len(contracts),classification=dict(Counter(d.classification for d in decisions.values())),liquidity_candidates=len(selected),analyzed=len(selected & indicators.keys()),ticker_rejected=len(snapshot.rejected),errors=errors),geometric_patterns=geometric_patterns,geometric_errors=geometric_errors,market=ctx,benchmarks={k:asdict(indicators[k]) for k in ('BTC_USDT','ETH_USDT') if k in indicators},ranked=sorted(ranked,key=lambda r:-r['score']),new_signals=new,monthly_research=monthly(ledger),ledger_counts=dict(Counter(x['outcome']['state'] for x in ledger)),limitations=['1H/1D incremental cache; 4H existing full fetch; weekly regime unavailable','classification provisional; review excluded','news and global metrics unavailable','manual trades and full monthly reports not implemented; monthly research counts provisional','research scores not probabilities','liquidation unavailable','confirmed geometry included in ranking; all alerts research-only; flags and cup/handle not implemented'])
+            risk_fields = ('symbol', 'contractSize', 'priceUnit', 'volUnit', 'minVol', 'maxVol',
+                           'maxLeverage', 'maintenanceMarginRate', 'initialMarginRate', 'riskLimitType')
+            risk = {}
+            for contract in raw:
+                symbol = contract.get('symbol')
+                if symbol not in selected:
+                    continue
+                ticker = tickers.get(symbol)
+                decision = decisions[symbol]
+                risk[symbol] = {field: contract.get(field) for field in risk_fields}
+                risk[symbol].update(
+                    ticker_at_ms=ticker.timestamp_ms if ticker else None,
+                    turnover_24h_usdt=ticker.turnover_24h if ticker else None,
+                    open_interest_contracts=ticker.open_interest_contracts if ticker else None,
+                    estimated_oi_usdt=decision.oi,
+                    spread_pct=decision.spread_pct,
+                    funding_rate=None,
+                    contract_observed_at=clock.isoformat(),
+                )
+            result=dict(publication_delay_seconds=delay,validation_volume_contracts={k:[str(b.volume_contracts) for b in v[-250:]] for k,v in histories.items() if k in indicators},ai_eligible=sorted(selected & indicators.keys()),contract_risk=risk,dashboard_candles={k:[[b.open_time.isoformat(),str(b.open),str(b.high),str(b.low),str(b.close)] for b in v[-250:]] for k,v in histories.items() if k in indicators},dashboard_indicators={k:asdict(v) for k,v in indicators.items()},as_of=clock.isoformat(),status='partial',timeframes=frames,timeframe_errors=timeframe_errors,market_regime=market_regime,research_alerts=research_alerts,coverage=dict(contracts=len(contracts),classification=dict(Counter(d.classification for d in decisions.values())),liquidity_candidates=len(selected),analyzed=len(selected & indicators.keys()),ticker_rejected=len(snapshot.rejected),errors=errors),geometric_patterns=geometric_patterns,geometric_errors=geometric_errors,market=ctx,benchmarks={k:asdict(indicators[k]) for k in ('BTC_USDT','ETH_USDT') if k in indicators},ranked=sorted(ranked,key=lambda r:-r['score']),new_signals=new,monthly_research=monthly(ledger),ledger_counts=dict(Counter(x['outcome']['state'] for x in ledger)),limitations=['1H/1D incremental cache; 4H existing full fetch; weekly regime unavailable','classification provisional; review excluded','news and global metrics unavailable','manual trades and full monthly reports not implemented; monthly research counts provisional','research scores not probabilities','liquidation unavailable','confirmed geometry included in ranking; all alerts research-only; flags and cup/handle not implemented'])
             db.commit()
         tmp=directory/'summary.tmp'; tmp.write_text(encode(result),encoding='utf-8'); os.replace(tmp,directory/'summary.json'); print(encode(result['coverage']))
 

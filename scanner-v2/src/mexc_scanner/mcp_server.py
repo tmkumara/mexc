@@ -1,6 +1,7 @@
 """Loopback-only MCP adapter. Public OAuth gateway is a separate acceptance gate."""
 import json
 import os
+import urllib.error
 import urllib.request
 from mcp.server.fastmcp import FastMCP
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -30,8 +31,22 @@ def bridge(path, body=None):
         data=None if body is None else json.dumps(body).encode(),
         headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
         method='GET' if body is None else 'POST')
-    with urllib.request.urlopen(request, timeout=10) as response:
-        return json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        with exc:
+            try:
+                payload = json.loads(exc.read(4096))
+                code = payload.get('code')
+            except (ValueError, AttributeError, OSError):
+                code = None
+        from .ai_bridge import ERROR_CODES
+        if not isinstance(code, str) or code not in {*ERROR_CODES.values(), 'DATA_UNAVAILABLE', 'INVALID_REQUEST', 'SIGNAL_NOT_FOUND'}:
+            code = 'DATA_UNAVAILABLE'
+        raise ValueError(f'{code} (HTTP {exc.code})') from None
+    except (OSError, ValueError):
+        raise ValueError('DATA_UNAVAILABLE') from None
 
 
 @mcp.tool()
@@ -96,9 +111,18 @@ def submit_ai_signal(snapshot: str, symbol: str, direction: str, entry: str, sto
     return bridge('/v1/ai-signals',dict(snapshot=snapshot,symbol=symbol,direction=direction,entry=entry,stop=stop,targets=targets,reason=reason))
 
 @mcp.tool()
-def get_full_market_overview() -> dict:
+def get_signal_delivery(signal_id: str) -> dict:
+    """Read confirmed research signal registration and persisted Telegram delivery metadata."""
+    import re
+    if not re.fullmatch(r'[a-f0-9]{64}', signal_id):
+        raise ValueError('invalid signal identity')
+    return bridge('/v1/signal-delivery/' + signal_id)
+
+
+@mcp.tool()
+def get_full_market_overview(compact: bool = False) -> dict:
     """Read all ranked candidates, alerts and market summaries in one snapshot."""
-    return bridge('/v1/overview')
+    return bridge('/v2.3/overview' if compact else '/v1/overview')
 
 @mcp.tool()
 def get_batch_symbol_context(symbols: list[str], snapshot: str) -> dict:

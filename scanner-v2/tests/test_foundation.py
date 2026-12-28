@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import tomllib
 from datetime import datetime
 from pathlib import Path
 
@@ -34,7 +35,9 @@ def test_invalid_settings(key, value):
 def test_version():
     result = run("--version")
     assert result.returncode == 0
-    assert result.stdout.strip() == "0.1.0"
+    with (ROOT / "pyproject.toml").open("rb") as project:
+        expected = tomllib.load(project)["project"]["version"]
+    assert result.stdout.strip() == expected
 
 
 @pytest.mark.parametrize("command", ["--help", "check-config", "health"])
