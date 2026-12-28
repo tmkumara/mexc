@@ -82,3 +82,45 @@ async def test_streamable_http_auth_and_protocol(monkeypatch):
                 assert [item[0] for item in calls] == ['/health', '/health', '/v1/reviews']
     finally:
         importlib.reload(mcp_server)
+
+def test_bridge_http_error_codes_and_scope(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from datetime import datetime, timedelta, timezone
+    from http.server import ThreadingHTTPServer
+    from threading import Thread
+
+    from mexc_scanner import ai_bridge
+
+    @contextmanager
+    def running_bridge():
+        with ThreadingHTTPServer(('127.0.0.1', 0), ai_bridge.handler(tmp_path, 'review-fixture')) as server:
+            worker = Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                yield f'http://127.0.0.1:{server.server_port}'
+            finally:
+                server.shutdown()
+                worker.join()
+
+    now = datetime.now(timezone.utc)
+    summary = tmp_path / 'summary.json'
+    summary.write_text(json.dumps({'as_of': now.isoformat(), 'ai_eligible': ['BTC_USDT']}))
+    monkeypatch.setenv('MEXC_AI_READ_TOKEN', 'read-fixture')
+    with running_bridge() as url, httpx.Client(trust_env=False) as client:
+        read = {'Authorization': 'Bearer read-fixture'}
+        review = {'Authorization': 'Bearer review-fixture'}
+        assert client.get(url + '/health').status_code == 401
+        context = client.get(url + '/v2.3/overview', headers=read).json()
+        assert context['action_fresh']
+        bad = client.get(url + '/v1/batch/' + '0' * 64 + '/BTC_USDT', headers=read)
+        assert bad.status_code == 409 and bad.json()['code'] == 'SNAPSHOT_MISMATCH'
+        blocked = client.post(url + '/v1/ai-signals', headers=read, json={})
+        assert blocked.status_code == 401
+        summary.write_text(json.dumps({'as_of': (now - timedelta(seconds=901)).isoformat()}))
+        historic = client.get(url + '/v2.3/overview', headers=read).json()
+        assert historic['freshness'] == 'historical'
+        stale = client.post(url + '/v1/ai-signals', headers=review, json=dict(snapshot=historic['snapshot']))
+        assert stale.status_code == 400 and stale.json()['code'] == 'STALE_SNAPSHOT'
+        summary.write_text(json.dumps({'as_of': (now - timedelta(seconds=15301)).isoformat()}))
+        expired = client.get(url + '/v2.3/overview', headers=read)
+        assert expired.status_code == 503 and expired.json()['code'] == 'STALE_SNAPSHOT'

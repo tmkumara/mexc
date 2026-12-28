@@ -14,6 +14,7 @@ BAR = timedelta(hours=4)
 class EvidenceBar:
     symbol: str
     open_time: datetime
+    open: Decimal
     high: Decimal
     low: Decimal
     close: Decimal
@@ -22,7 +23,7 @@ class EvidenceBar:
         return self.open_time + BAR + timedelta(seconds=delay) <= clock
 
 
-def focused(snapshot, symbol):
+def focused(snapshot, symbol, *, pivot_left=2, pivot_right=2):
     clock = datetime.fromisoformat(snapshot['as_of'])
     delay = snapshot.get('publication_delay_seconds', 30)
     rows = snapshot.get('dashboard_candles', {}).get(symbol, [])
@@ -56,7 +57,7 @@ def focused(snapshot, symbol):
             blockers.add('FUTURE_CANDLE')
         if opening + BAR > clock - timedelta(seconds=delay):
             blockers.add('INCOMPLETE_CANDLE')
-        bars.append(EvidenceBar(symbol, opening, h, l, c))
+        bars.append(EvidenceBar(symbol, opening, o, h, l, c))
     latest = bars[-1].open_time + BAR if bars else None
     if latest != expected:
         blockers.add('LATEST_CANDLE_MISSING')
@@ -83,14 +84,19 @@ def focused(snapshot, symbol):
         [(bar.open_time + BAR).isoformat(), str(r), str(a), volume]
         for bar, r, a, volume in list(zip(bars, rsi, atr, volumes))[-60:]
     ]
-    observed = structure(bars, clock, delay)
+    observed = structure(bars, clock, delay, left=pivot_left, right=pivot_right)
+    candles_by_time = {bar.open_time: bar for bar in bars}
     by_time = {bar.open_time: value for bar, value in zip(bars, rsi)}
     pivots = {}
     divergence = []
     swings = []
     for pivot in observed['swings']:
         value = by_time[pivot['pivot_time']]
+        pivot_bar = candles_by_time[pivot['pivot_time']]
+        body = (pivot_bar.open, pivot_bar.close)
+        zone = (max(body), pivot_bar.high) if pivot['side'] == 'high' else (pivot_bar.low, min(body))
         point = dict(side=pivot['side'], price=str(pivot['price']), label=pivot['label'],
+                     wick_zone=list(map(str, zone)),
                      pivot_time=pivot['pivot_time'].isoformat(),
                      confirmed_at=(pivot['confirmed_at'] + BAR).isoformat(),
                      rsi14=str(value) if value is not None else None)
@@ -112,6 +118,18 @@ def focused(snapshot, symbol):
         level = Decimal(point['price'])
         point['distance_atr'] = str(abs(current.close - level) / current_atr) if current_atr else None
         point['role'] = 'resistance_reference' if side == 'high' else 'support_reference'
+    range_bounds = None
+    if 'low' in pivots and 'high' in pivots:
+        lower, upper = Decimal(pivots['low']['price']), Decimal(pivots['high']['price'])
+        if lower < upper:
+            range_bounds = dict(low=str(lower), high=str(upper), close_inside=lower <= current.close <= upper)
+    rejections = []
+    for side, point in pivots.items():
+        lower, upper = map(Decimal, point['wick_zone'])
+        if side == 'high' and current.high >= lower and current.close < lower:
+            rejections.append(dict(side=side, wick_zone=point['wick_zone'], close_time=latest.isoformat()))
+        if side == 'low' and current.low <= upper and current.close > upper:
+            rejections.append(dict(side=side, wick_zone=point['wick_zone'], close_time=latest.isoformat()))
     last_break = next((event for event in reversed(observed['events'])
                        if event['kind'] in {'initial_break', 'BOS', 'CHoCH'}), None)
     retest = None
@@ -124,8 +142,10 @@ def focused(snapshot, symbol):
                           observation='close_held_level' if held else 'close_failed_to_hold_level',
                           close_time=latest.isoformat())
     result['structure'] = dict(
-        trend=observed['trend'], pivot_left=2, pivot_right=2, swings=swings[-20:],
-        levels=pivots, latest_break_retest=retest,
+        trend=observed['trend'], pivot_left=pivot_left, pivot_right=pivot_right, swings=swings[-20:],
+        levels=pivots, latest_break_retest=retest, latest_rejections=rejections,
+        swing_range=range_bounds,
+        close_change_atr=str((current.close - bars[-2].close) / current_atr) if current_atr else None,
         wick_probe_limitation='Wick probes describe OHLC behavior only. Order-book liquidity is unavailable.',
         events=[
             dict(kind=event['kind'], direction=event['direction'], level=str(event['level']),
