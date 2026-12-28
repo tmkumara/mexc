@@ -70,3 +70,81 @@ def test_unknown_no_retry(tmp_path,signal,monkeypatch):
     bridge.dispatch(tmp_path); assert state(tmp_path)=='delivery_unknown'
     monkeypatch.setattr(bridge,'urlopen',lambda *a,**k: pytest.fail('duplicate risk'))
     bridge.dispatch(tmp_path)
+
+def test_delivery_persists_message_id(tmp_path, signal, monkeypatch):
+    assert decide(tmp_path, 'APPROVE') == 'queued'
+    monkeypatch.setattr(bridge, 'urlopen', lambda *a, **k: io.BytesIO(
+        b'{"ok":true,"result":{"message_id":321}}'))
+    bridge.dispatch(tmp_path)
+    with closing(bridge.connect(tmp_path)) as db:
+        attempts, last_attempt, sent, message_id = db.execute(
+            'SELECT attempts,last_attempt_at,sent_at,telegram_message_id FROM delivery_attempts JOIN confirmed_delivery USING(id)'
+        ).fetchone()
+    assert attempts == 1 and message_id == 321 and sent >= last_attempt
+
+
+def test_abandoned_legacy_claim_is_not_replayed(tmp_path, signal, monkeypatch):
+    assert decide(tmp_path, 'APPROVE') == 'queued'
+    with closing(bridge.connect(tmp_path)) as db, db:
+        db.execute('CREATE TABLE delivery_attempts(id TEXT PRIMARY KEY, attempts INTEGER NOT NULL, next_at REAL NOT NULL)')
+        db.execute("INSERT INTO delivery_attempts VALUES('x',1,0)")
+        db.execute("UPDATE reviews SET state='sending'")
+    monkeypatch.setattr(bridge, 'urlopen', lambda *a, **k: pytest.fail('duplicate risk'))
+    bridge.dispatch(tmp_path)
+    bridge.dispatch(tmp_path)
+    assert state(tmp_path) == 'delivery_unknown'
+    with closing(bridge.connect(tmp_path)) as db:
+        assert db.execute('SELECT attempts,error_code FROM delivery_attempts JOIN confirmed_delivery USING(id)').fetchone() == (1, 'ABANDONED_SEND')
+
+def test_concurrent_worker_does_not_duplicate_claim(tmp_path, signal, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    assert decide(tmp_path, 'APPROVE') == 'queued'
+    entered, release = Event(), Event()
+    calls = []
+
+    def send(*args, **kwargs):
+        calls.append(1)
+        entered.set()
+        assert release.wait(5)
+        return io.BytesIO(b'{"ok":true,"result":{"message_id":42}}')
+
+    monkeypatch.setattr(bridge, 'urlopen', send)
+    with ThreadPoolExecutor(2) as workers:
+        first = workers.submit(bridge.dispatch, tmp_path)
+        try:
+            assert entered.wait(5)
+            workers.submit(bridge.dispatch, tmp_path).result(timeout=5)
+            assert state(tmp_path) == 'sending'
+        finally:
+            release.set()
+        first.result(timeout=5)
+    assert calls == [1] and state(tmp_path) == 'sent'
+
+
+def test_interrupted_after_transport_success_keeps_claim_ambiguous(tmp_path, signal, monkeypatch):
+    assert decide(tmp_path, 'APPROVE') == 'queued'
+    original_connect = bridge.connect
+
+    class InterruptingConnection(sqlite3.Connection):
+        def execute(self, sql, *args):
+            if sql.startswith('UPDATE reviews SET state=?'):
+                raise KeyboardInterrupt
+            return super().execute(sql, *args)
+
+    def interrupted_connect(directory):
+        return sqlite3.connect(directory / 'ai-review.db', factory=InterruptingConnection)
+
+    monkeypatch.setattr(bridge, 'connect', interrupted_connect)
+    monkeypatch.setattr(bridge, 'urlopen', lambda *a, **k: io.BytesIO(
+        b'{"ok":true,"result":{"message_id":123}}'))
+    with pytest.raises(KeyboardInterrupt):
+        bridge.dispatch(tmp_path)
+    assert state(tmp_path) == 'sending'
+    monkeypatch.setattr(bridge, 'connect', original_connect)
+    with closing(original_connect(tmp_path)) as db, db:
+        db.execute('UPDATE confirmed_delivery SET last_attempt_at=0')
+    monkeypatch.setattr(bridge, 'urlopen', lambda *a, **k: pytest.fail('ambiguous send replayed'))
+    bridge.dispatch(tmp_path)
+    assert state(tmp_path) == 'delivery_unknown'

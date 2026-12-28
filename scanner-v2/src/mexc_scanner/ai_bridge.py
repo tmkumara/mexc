@@ -73,12 +73,14 @@ def notification_integrity(candidate):
         targets = [Decimal(str(x)) for x in candidate['targets']]
     except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise ValueError('missing or invalid levels') from exc
-    if len(targets)!=3 or not all(x.is_finite() and x>0 for x in [entry,stop,*targets]):
-        raise ValueError('invalid levels')
+    if len(targets) != 3:
+        raise ValueError('invalid target order')
+    if not all(x.is_finite() and x>0 for x in [entry,stop,*targets]):
+        raise ValueError('invalid price')
     if candidate['direction']=='bullish': valid=stop<entry<targets[0]<targets[1]<targets[2]
     elif candidate['direction']=='bearish': valid=stop>entry>targets[0]>targets[1]>targets[2]
-    else: valid=False
-    if not valid: raise ValueError('invalid direction or levels')
+    else: raise ValueError('invalid direction')
+    if not valid: raise ValueError('invalid target order')
 
 
 def connect(directory):
@@ -148,29 +150,67 @@ def report(directory):
     return {'manual_monthly':months,'review_counts':counts}
 
 
+def signal_delivery(directory, signal_id):
+    if len(signal_id) != 64 or any(char not in '0123456789abcdef' for char in signal_id):
+        raise ValueError('invalid signal identity')
+    with closing(connect(directory)) as db:
+        row = db.execute('SELECT state FROM reviews WHERE id=?', (signal_id,)).fetchone()
+        if row is None:
+            return None
+        tables = {item[0] for item in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        attempt = db.execute('SELECT attempts,next_at FROM delivery_attempts WHERE id=?', (signal_id,)).fetchone() if 'delivery_attempts' in tables else None
+        details = db.execute('SELECT last_attempt_at,telegram_message_id,sent_at,error_code FROM confirmed_delivery WHERE id=?', (signal_id,)).fetchone() if 'confirmed_delivery' in tables else None
+        fields = ('attempts', 'next_at', 'last_attempt_at', 'telegram_message_id', 'sent_at', 'error_code')
+        delivery = dict(zip(fields, (*(attempt or (None, None)), *(details or (None,) * 4))))
+        if row[0] != 'retry_pending':
+            delivery['next_at'] = None
+        return dict(id=signal_id, state=row[0], **delivery)
+
+
 def dispatch(directory):
     # Retry only explicit Telegram rate-limit refusals; ambiguous sends are not replayed.
     token=os.environ['MEXC_TELEGRAM_BOT_TOKEN']; chat=os.environ['MEXC_TELEGRAM_CHAT_ID']
     with closing(connect(directory)) as db:
         with db:
+            db.execute('BEGIN IMMEDIATE')
             db.execute('CREATE TABLE IF NOT EXISTS delivery_attempts(id TEXT PRIMARY KEY, attempts INTEGER NOT NULL, next_at REAL NOT NULL)')
-        rows=db.execute("SELECT id,snapshot,payload,created FROM reviews WHERE state IN ('queued','retry_pending')").fetchall()
-        for key,digest,raw,created in rows:
-            now=time.time()
-            attempt=db.execute('SELECT attempts,next_at FROM delivery_attempts WHERE id=?',(key,)).fetchone()
-            count=attempt[0] if attempt else 0
-            if attempt and attempt[1]>now: continue
-            # Do not silently deliver obsolete trading levels after a prolonged outage.
-            if now-created>900:
-                with db: db.execute("UPDATE reviews SET state='expired' WHERE id=? AND state IN ('queued','retry_pending')",(key,))
-                continue
-            c=json.loads(raw)['candidate']
+            db.execute('''CREATE TABLE IF NOT EXISTS confirmed_delivery(
+                          id TEXT PRIMARY KEY, last_attempt_at REAL, telegram_message_id INTEGER,
+                          sent_at REAL, error_code TEXT)''')
+            # A process could be interrupted after Telegram accepts a message.
+            # Abandoned claims move to unknown and are never replayed.
+            cutoff = time.time() - 120
+            abandoned = db.execute('''SELECT reviews.id FROM reviews LEFT JOIN delivery_attempts a
+                                      ON a.id=reviews.id LEFT JOIN confirmed_delivery d ON d.id=reviews.id
+                                      WHERE reviews.state='sending'
+                                      AND COALESCE(d.last_attempt_at,a.next_at,0)<=?''', (cutoff,)).fetchall()
+            db.executemany("UPDATE reviews SET state='delivery_unknown' WHERE id=?", abandoned)
+            db.executemany('''INSERT INTO confirmed_delivery(id,error_code) VALUES(?,'ABANDONED_SEND')
+                              ON CONFLICT(id) DO UPDATE SET error_code=excluded.error_code''', abandoned)
+        rows = db.execute("SELECT id,payload,created FROM reviews WHERE state IN ('queued','retry_pending')").fetchall()
+        for key, raw, created in rows:
+            c = json.loads(raw)['candidate']
             notification_integrity(c)
             with db:
-                claimed=db.execute("UPDATE reviews SET state='sending' WHERE id=? AND state IN ('queued','retry_pending')",(key,)).rowcount
-                if claimed: db.execute('INSERT OR REPLACE INTO delivery_attempts VALUES(?,?,?)',(key,count+1,now))
-            if not claimed: continue
-            state='delivery_unknown'; delay=0
+                db.execute('BEGIN IMMEDIATE')
+                now = time.time()
+                if now - created > ACTION_MAX_AGE:
+                    db.execute("UPDATE reviews SET state='expired' WHERE id=? AND state IN ('queued','retry_pending')", (key,))
+                    continue
+                attempt = db.execute('SELECT attempts,next_at FROM delivery_attempts WHERE id=?', (key,)).fetchone()
+                if attempt and attempt[1] > now:
+                    continue
+                claimed = db.execute("UPDATE reviews SET state='sending' WHERE id=? AND state IN ('queued','retry_pending')", (key,)).rowcount
+                if not claimed:
+                    continue
+                count = (attempt[0] if attempt else 0) + 1
+                db.execute('''INSERT INTO delivery_attempts(id,attempts,next_at)
+                              VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET
+                              attempts=excluded.attempts,next_at=excluded.next_at''', (key,count,now))
+                db.execute('''INSERT INTO confirmed_delivery(id,last_attempt_at) VALUES(?,?)
+                              ON CONFLICT(id) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,
+                              error_code=NULL''', (key,now))
+            state, delay, error, message_id = 'delivery_unknown', 0, 'AMBIGUOUS_SEND', None
             try:
                 message=(f"AI-approved research alert {c['symbol']} {c['direction']}\nEntry {c['entry']} | SL {c['stop']} | TP {c['targets']}\nID {key}\nLiquidation verified: {c.get('liquidation_verified',False)}. Research only; not an order.")
                 if c.get('source')=='chatgpt_ai':
@@ -178,17 +218,51 @@ def dispatch(directory):
                     message = format_signal(c)
                 req=Request('https://api.telegram.org/bot'+token+'/sendMessage',data=canonical({'chat_id':chat,'text':message}).encode(),headers={'Content-Type':'application/json'})
                 with urlopen(req,timeout=15) as response: result=json.load(response)
-                state='sent' if result.get('ok') is True else 'delivery_unknown'
+                if result.get('ok') is True:
+                    state, error = 'sent', None
+                    returned = (result.get('result') or {}).get('message_id')
+                    if type(returned) is int:
+                        message_id = returned
             except HTTPError as exc:
                 if exc.code==429:
                     try: delay=max(1,int(json.load(exc).get('parameters',{}).get('retry_after',60)))
                     except (ValueError,TypeError,OSError): delay=60
-                    state='retry_pending' if count+1<5 else 'delivery_failed'
-                elif exc.code in (400,401,403,404): state='delivery_failed'
+                    state = 'retry_pending' if count < 5 else 'delivery_failed'
+                    error = 'TELEGRAM_RATE_LIMIT'
+                elif exc.code in (400,401,403,404):
+                    state, error = 'delivery_failed', 'TELEGRAM_REFUSED'
             except Exception: pass
             with db:
-                db.execute('UPDATE reviews SET state=? WHERE id=? AND state=\'sending\'',(state,key))
-                db.execute('UPDATE delivery_attempts SET next_at=? WHERE id=?',(time.time()+delay,key))
+                updated = db.execute("UPDATE reviews SET state=? WHERE id=? AND state IN ('sending','delivery_unknown')", (state,key)).rowcount
+                if updated:
+                    finished = time.time()
+                    db.execute('UPDATE delivery_attempts SET next_at=? WHERE id=?',
+                               (finished + delay if state == 'retry_pending' else 0, key))
+                    db.execute('''UPDATE confirmed_delivery SET telegram_message_id=?,
+                                  sent_at=?,error_code=? WHERE id=?''',
+                               (message_id, finished if state == 'sent' else None, error, key))
+
+
+ERROR_CODES = {
+    'stale snapshot': 'STALE_SNAPSHOT',
+    'snapshot mismatch': 'SNAPSHOT_MISMATCH',
+    'snapshot changed': 'SNAPSHOT_MISMATCH',
+    'symbol not eligible': 'SYMBOL_NOT_ELIGIBLE',
+    'invalid price': 'INVALID_PRICE',
+    'latest candle missing': 'LATEST_CANDLE_MISSING',
+    'insufficient history': 'INSUFFICIENT_HISTORY',
+    'candle continuity error': 'CANDLE_CONTINUITY_ERROR',
+    'duplicate setup': 'DUPLICATE_SETUP',
+    'invalid tick alignment': 'INVALID_TICK_ALIGNMENT',
+    'invalid target order': 'INVALID_TARGET_ORDER',
+    'invalid direction': 'INVALID_DIRECTION',
+    'immutable AI plan conflict': 'IMMUTABLE_PLAN_CONFLICT',
+}
+
+
+def application_error(exc, fallback):
+    return {'error': fallback, 'code': ERROR_CODES.get(str(exc), fallback)}
+
 
 
 def handler(directory, token):
@@ -216,9 +290,9 @@ def handler(directory, token):
                 elif self.path.startswith('/v1/risk/'):
                     from .ai_first import contract_risk
                     self.reply(200,contract_risk(directory,self.path.rsplit('/',1)[1]))
-                elif self.path=='/v1/overview':
+                elif self.path in ('/v1/overview', '/v2.3/overview'):
                     from .batch_context import overview
-                    self.reply(200,overview(directory))
+                    self.reply(200,overview(directory, compact=self.path == '/v2.3/overview'))
                 elif self.path.startswith('/v1/batch/'):
                     from .batch_context import batch
                     _,_,_,digest,symbols=self.path.split('/')
@@ -235,9 +309,16 @@ def handler(directory, token):
                 elif self.path.startswith('/v1/pending/'):
                     from .pending_revalidation import context
                     self.reply(200, context(directory, self.path.removeprefix('/v1/pending/')))
+                elif self.path.startswith('/v1/signal-delivery/'):
+                    delivery = signal_delivery(directory, self.path.removeprefix('/v1/signal-delivery/'))
+                    self.reply(200, delivery) if delivery else self.reply(404, {'code': 'SIGNAL_NOT_FOUND'})
                 elif self.path=='/v1/report': self.reply(200,report(directory))
                 else: self.reply(404,{'error':'not found'})
-            except (ValueError,OSError,sqlite3.Error): self.reply(503,{'error':'data unavailable'})
+            except ValueError as exc:
+                code = ERROR_CODES.get(str(exc))
+                status = {'SNAPSHOT_MISMATCH': 409, 'SYMBOL_NOT_ELIGIBLE': 400}.get(code, 503)
+                self.reply(status, application_error(exc, 'DATA_UNAVAILABLE'))
+            except (OSError,sqlite3.Error): self.reply(503,{'error':'data unavailable','code':'DATA_UNAVAILABLE'})
         def do_POST(self):
             if not self.authorized(): return
             try:
@@ -257,7 +338,8 @@ def handler(directory, token):
                     self.reply(200, resolve(directory, self.path.removeprefix('/v1/pending/'), body))
                 elif self.path=='/v1/journal': self.reply(200,journal(directory,body))
                 else: self.reply(404,{'error':'not found'})
-            except (ValueError,KeyError,TypeError,ArithmeticError,sqlite3.IntegrityError): self.reply(400,{'error':'invalid or conflicting request'})
+            except (ValueError,KeyError,TypeError,ArithmeticError,sqlite3.IntegrityError) as exc:
+                self.reply(400, application_error(exc, 'INVALID_REQUEST'))
             except (OSError,sqlite3.Error): self.reply(503,{'error':'data unavailable'})
     return Handler
 

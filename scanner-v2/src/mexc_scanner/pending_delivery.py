@@ -115,7 +115,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test-notification", required=True, action="store_true")
     parser.parse_args()
-    state, _, message_id = send("TEST — MEXC V2.2 AI revalidation notification check. "
+    state, _, message_id = send("TEST — MEXC V2.3 Telegram transport check. "
                                 "No setup, research signal or order was created.")
     print(bridge.canonical(dict(state=state, message_id=message_id)))
     raise SystemExit(0 if state == "sent" else 1)

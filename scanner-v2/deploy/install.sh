@@ -26,11 +26,8 @@ if ! grep -q '^MEXC_AI_READ_TOKEN=' /etc/mexc-scanner-v2/bridge.env; then
   (umask 077; printf 'MEXC_AI_READ_TOKEN=%s\n' "$(openssl rand -hex 32)" >> /etc/mexc-scanner-v2/bridge.env)
 fi
 chmod 600 /etc/mexc-scanner-v2/bridge.env
-# Stop writers before copying SQLite databases and WAL files.
-systemctl stop mexc-v2-monitor.timer mexc-v2-monitor.service mexc-v2-dashboard.service mexc-v2-mcp.service mexc-v2-delivery.timer mexc-v2-delivery.service mexc-v2-readiness.service mexc-v2-scan.timer mexc-v2-scan.service mexc-v2-bridge.service 2>/dev/null || true
 backup=$(mktemp -d "$base/backup.XXXXXXXX")
 chmod 700 "$backup"
-cp -a "$state" "$backup/state"
 for unit in mexc-v2-monitor.service mexc-v2-monitor.timer mexc-v2-dashboard.service mexc-v2-mcp.service mexc-v2-scan.service mexc-v2-scan.timer mexc-v2-bridge.service mexc-v2-readiness.service mexc-v2-delivery.service mexc-v2-delivery.timer; do
   if [[ -f /etc/systemd/system/$unit ]]; then cp -a /etc/systemd/system/$unit "$backup/"; fi
 done
@@ -48,7 +45,25 @@ rollback(){
   echo "Deployment failed; previous code restored where available. State backup: $backup. Database restore requires manual review." >&2
 }
 trap rollback ERR
-ln -sfn "$release" "$base/current"
+# Wait for the maintenance window before invoking the installer. Stop all
+# writers before taking the pair of database backups.
+for unit in mexc-v2-scan mexc-v2-delivery mexc-v2-monitor; do
+  if systemctl is-active --quiet "$unit.timer"; then systemctl stop "$unit.timer"; fi
+done
+for unit in mexc-v2-scan mexc-v2-delivery mexc-v2-monitor; do
+  while systemctl is-active --quiet "$unit.service" || [[ $(systemctl show -p ActiveState --value "$unit.service") == activating ]]; do
+    sleep 1
+  done
+done
+for unit in mexc-v2-mcp mexc-v2-dashboard mexc-v2-readiness mexc-v2-bridge; do
+  if systemctl is-active --quiet "$unit.service"; then systemctl stop "$unit.service"; fi
+done
+cp -a "$state" "$backup/state"
+install -d -m 700 "$backup/sqlite"
+bash "$source_dir/deploy/backup-sqlite.sh" "$state" "$backup/sqlite"
+previous_link="$base/.current.$$.tmp"
+ln -s "$release" "$previous_link"
+mv -Tf "$previous_link" "$base/current"
 install -m 644 "$release"/deploy/mexc-v2-*.service "$release"/deploy/mexc-v2-*.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl start mexc-v2-scan.service
