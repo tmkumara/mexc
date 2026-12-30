@@ -374,3 +374,250 @@ def test_deploy_units():
     assert "User=mexcscanner" in service and "TimeoutStartSec=" in service
     assert "systemctl start mexc-v2-monitor.service" in installer
     assert "systemctl disable mexc-v2-monitor.timer" in installer
+
+
+@pytest.fixture
+def direct_body(setup):
+    path, clock, original = setup
+    # A current, continuous 4H snapshot is mandatory even for rule-only alerts.
+    summary = path / "summary.json"
+    snapshot = json.loads(summary.read_text())
+    snapshot["publication_delay_seconds"] = 45
+    snapshot["dashboard_candles"][SYMBOL] = [
+        [iso(CLOSE_4H - 14400 * i), "100", "108", "90", "104"] for i in range(210, 0, -1)]
+    summary.write_text(json.dumps(snapshot))
+    return dict(original, request_id="pending-direct-01", snapshot=ai_bridge.snapshot(path)[0],
+                direct_stop="94.5", targets=["111", "117", "124"])
+
+
+def register_direct(setup, body):
+    path, clock, _ = setup
+    with closing(pending.connect(path)) as db, db:
+        db.execute("DELETE FROM pending_setup")
+    assert pending.submit(path, body)["state"] == "PENDING"
+    return path, clock, body
+
+
+@pytest.mark.parametrize("change", [
+    {"targets": []}, {"targets": ["111", "117"]}, {"targets": ["112", "112", "114"]},
+    {"targets": ["106", "115", "120"]}, {"direct_stop": "96"}, {"direct_stop": "94.75"},
+    {"direct_stop": "-1"}, {"direct_stop": "NaN"}, {"direct_stop": "0"}
+])
+def test_direct_incomplete_or_invalid_plan_fails_closed(setup, direct_body, change):
+    with pytest.raises(ValueError):
+        register_direct(setup, dict(direct_body, **change))
+    assert not revalidation.list_setups(setup[0])["setups"]
+
+
+@pytest.mark.parametrize("missing", ["priceUnit", "publication_delay_seconds"])
+def test_direct_requires_tick_and_evidence(setup, direct_body, missing):
+    path = setup[0] / "summary.json"
+    snapshot = json.loads(path.read_text())
+    if missing == "priceUnit":
+        snapshot["contract_risk"][SYMBOL].pop(missing)
+    else:
+        snapshot.pop(missing)
+    path.write_text(json.dumps(snapshot))
+    with pytest.raises(ValueError, match="direct Telegram"):
+        register_direct(setup, dict(direct_body, snapshot=ai_bridge.snapshot(setup[0])[0]))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("short", [False, True])
+async def test_direct_rule_to_telegram_once_without_ai(setup, direct_body, short):
+    row = CANDLE
+    if short:
+        direct_body.update(direction="bearish", entry_low="99", entry_high="101",
+                           rule=dict(kind="breakdown", level="101"), invalidation="109",
+                           direct_stop="110", targets=["94", "90", "84"])
+        row = [OPEN, "102", "103", "98", "100", "500"]
+    path, clock, spec = args = register_direct(setup, direct_body)
+    assert pending.submit(path, spec)["state"] == "PENDING"
+    with pytest.raises(ValueError, match="immutable"):
+        pending.submit(path, dict(spec, targets=["91", "88", "80"] if short else ["112", "119", "125"]))
+    errors, ctx = await detect(args, row)
+    assert not errors and ctx["state"] == "RULE_CONFIRMED"
+    assert ctx["notification"]["state"] == "queued" and ctx["signal_id"] is None
+    assert revalidation.list_setups(path, "RULE_CONFIRMED")["setups"][0]["id"] == spec["request_id"]
+    assert not revalidation.list_setups(path, "AWAITING_AI_REVALIDATION")["setups"]
+    assert not revalidation.list_setups(path)["setups"]
+    with pytest.raises(ValueError, match="cannot be resolved"):
+        revalidation.resolve(path, spec["request_id"], {
+            "decision": "CONTINUE", "event_id": ctx["confirmation"]["id"], "reason": "Not an AI plan"})
+    calls = []
+    def deliver(message):
+        calls.append(message)
+        return "sent", 0, 730
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda _: pending_delivery.dispatch(path, deliver), range(2)))
+    assert await pending.monitor(path, Exchange(clock, row)) == 0
+    pending_delivery.dispatch(path, deliver)
+    assert len(calls) == 1
+    alert = calls[0]
+    assert ("SHORT" if short else "LONG") in alert
+    assert "BTC/USDT" in alert and "4H + 15M" in alert
+    assert "AI REVALIDATION REQUIRED" not in alert and "ChatGPT" not in alert
+    assert "Approved" not in alert and "Research only" in alert and "No AI recheck" in alert
+    assert f"SL: {spec['direct_stop']}" in alert and f"reference): {row[4]}" in alert
+    for i, value in enumerate(spec["targets"], 1):
+        assert f"TP{i}: {value}" in alert
+    assert revalidation.context(path, spec["request_id"])["notification"] == {
+        "state": "sent", "attempts": 1, "message_id": 730}
+    assert count(path, "runtime.db", "signals") == 0
+    assert count(path, "ai-review.db", "reviews") == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("candle,state", [
+    ([OPEN, "104", "107", "99", "105", "501"], "MONITORING"),  # touch only
+    ([OPEN, "104", "110", "99", "109", "501"], "MONITORING"),  # close outside
+    ([OPEN, "104", "109", "99", "106", "499"], "MONITORING"),  # no volume
+    ([OPEN, "104", "108", "95", "106", "501"], "INVALIDATED"),
+    ([OPEN, "104", "111", "99", "106", "501"], "INVALIDATED"),
+])
+async def test_direct_monitor_rejects_unsafe_triggers(setup, direct_body, candle, state):
+    direct_body["rule"]["min_volume"] = "500"
+    path, _, spec = args = register_direct(setup, direct_body)
+    _, ctx = await detect(args, candle)
+    assert ctx["state"] == state
+    assert ctx["notification"] is None
+    pending_delivery.dispatch(path, lambda _: pytest.fail("unexpected Telegram"))
+
+
+@pytest.mark.asyncio
+async def test_direct_catchup_is_not_a_new_confirmation(setup, direct_body):
+    path, clock, spec = register_direct(setup, direct_body)
+    clock[0] = OPEN + 1850
+    first = [CLOSE_4H, "100", "104", "99", "102", "450"]
+    last = [OPEN + 900, "106", "108", "100", "107", "500"]
+    assert await pending.monitor(path, Exchange(clock, CANDLE, last)) == 1
+    assert await pending.monitor(path, Exchange(clock, first, CANDLE, last)) == 0
+    ctx = revalidation.context(path, spec["request_id"])
+    assert ctx["state"] == "MONITORING" and ctx["notification"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["expired", "late", "bad_tick", "4h_gap", "ineligible", "missing_snapshot"])
+async def test_direct_rechecks_evidence_before_sending(setup, direct_body, case):
+    if case == "expired":
+        direct_body["expires"] = OPEN + 970
+    path, clock, spec = args = register_direct(setup, direct_body)
+    _, ctx = await detect(args, CANDLE)
+    assert ctx["notification"]["state"] == "queued"
+    report = path / "summary.json"
+    original = report.read_text()
+    snapshot = json.loads(original)
+    if case == "expired":
+        clock[0] = spec["expires"]
+    elif case == "late":
+        clock[0] = OPEN + 1800  # already another close, even before publication
+    elif case == "bad_tick":
+        snapshot["contract_risk"][SYMBOL]["priceUnit"] = "2"
+    elif case == "ineligible":
+        snapshot["ai_eligible"] = []
+    elif case == "4h_gap":
+        snapshot["dashboard_candles"][SYMBOL].pop(-2)
+    report.write_text(json.dumps(snapshot))
+    if case == "missing_snapshot":
+        report.unlink()
+    pending_delivery.dispatch(path, lambda _: pytest.fail("invalid send"))
+    current = revalidation.context(path, spec["request_id"])
+    if case in ("expired", "late"):
+        assert current["notification"]["state"] == "obsolete"
+    else:
+        assert current["notification"]["attempts"] == 0
+        report.write_text(original)
+        pending_delivery.dispatch(path, lambda _: ("sent", 0, 4))
+        assert revalidation.context(path, spec["request_id"])["notification"]["message_id"] == 4
+
+
+@pytest.mark.asyncio
+async def test_direct_does_not_replay_unknown_or_late_retry(setup, direct_body):
+    path, clock, spec = args = register_direct(setup, direct_body)
+    await detect(args, CANDLE)
+    pending_delivery.dispatch(path, lambda _: ("retry_pending", 60, None))
+    clock[0] += 61
+    pending_delivery.dispatch(path, lambda _: ("delivery_unknown", 0, None))
+    pending_delivery.dispatch(path, lambda _: pytest.fail("unknown send replayed"))
+    status = revalidation.context(path, spec["request_id"])["notification"]
+    assert status["attempts"] == 2 and status["state"] == "delivery_unknown"
+
+
+def test_direct_mcp_schema_and_forwarding(setup, direct_body, monkeypatch):
+    monkeypatch.setattr(mcp_server, "require_review_permission", lambda: None)
+    monkeypatch.setattr(mcp_server, "bridge", lambda route, body: (route, body))
+    assert mcp_server.submit_pending_setup(**direct_body) == ("/v1/pending", direct_body)
+    assert revalidation.list_setups(setup[0])["direct_telegram"]["stop_field"] == "direct_stop"
+
+
+@pytest.mark.asyncio
+async def test_targets_alone_do_not_silently_authorize_rule_alert(setup, direct_body):
+    direct_body.pop("direct_stop")
+    path, clock, spec = args = register_direct(setup, direct_body)
+    assert pending.submit(path, dict(spec, direct_stop=None))["state"] == "PENDING"
+    _, ctx = await detect(args, CANDLE)
+    assert ctx["state"] == "AWAITING_AI_REVALIDATION"
+    captured = []
+    pending_delivery.dispatch(path, lambda m: (captured.append(m) or "sent", 0, 12))
+    assert "AI REVALIDATION REQUIRED" in captured[0]
+
+
+@pytest.mark.asyncio
+async def test_direct_only_after_new_4h_publication_and_never_after_next_close(setup, direct_body):
+    direct_body["expires"] += 14400
+    path, clock, spec = register_direct(setup, direct_body)
+    clock[0] = CLOSE_4H + 14455
+    # Final 15M interval of the next 4H period. The scan is not published yet.
+    candles = [[CLOSE_4H + n * 900, "100", "104", "99", "102", "450"] for n in range(15)]
+    candles.append([CLOSE_4H + 13500, *CANDLE[1:]])
+    assert not await pending.monitor(path, Exchange(clock, *candles))
+    for _ in range(2):
+        pending_delivery.dispatch(path, lambda _: pytest.fail("stale 4H release"))
+    ctx = revalidation.context(path, spec["request_id"])
+    assert ctx["notification"]["attempts"] == 0
+    assert sum("DIRECT_EVIDENCE" in (event["detail"] or "") for event in ctx["history"]) == 1
+    clock[0] += 60
+    report = path / "summary.json"
+    snapshot = json.loads(report.read_text())
+    snapshot["as_of"] = iso(clock[0])
+    snapshot["dashboard_candles"][SYMBOL].append([iso(CLOSE_4H), "104", "108", "99", "106"])
+    report.write_text(json.dumps(snapshot))
+    pending_delivery.dispatch(path, lambda _: ("retry_pending", 1200, None))
+    assert revalidation.context(path, spec["request_id"])["notification"]["attempts"] == 1
+    clock[0] += 1201
+    pending_delivery.dispatch(path, lambda _: pytest.fail("rate-limit delay crossed next 15M close"))
+    assert revalidation.context(path, spec["request_id"])["notification"]["state"] == "obsolete"
+
+
+@pytest.mark.asyncio
+async def test_direct_target_before_trigger_is_not_reusable(setup, direct_body):
+    path, clock, spec = register_direct(setup, direct_body)
+    clock[0] = OPEN + 1850
+    rows = [[CLOSE_4H, "100", "104", "99", "102", "450"],
+            [OPEN, "102", "111", "100", "103", "500"],
+            [OPEN + 900, *CANDLE[1:]]]
+    assert not await pending.monitor(path, Exchange(clock, *rows))
+    ctx = revalidation.context(path, spec["request_id"])
+    assert ctx["state"] == "INVALIDATED" and ctx["notification"] is None
+
+
+def test_direct_rule_must_be_possible_in_zone(setup, direct_body):
+    with pytest.raises(ValueError, match="entry zone"):
+        register_direct(setup, dict(direct_body, rule={"kind": "breakout", "level": "107"}))
+
+
+@pytest.mark.asyncio
+async def test_direct_telegram_transport_local_only(setup, direct_body, monkeypatch):
+    path, _, spec = args = register_direct(setup, direct_body)
+    await detect(args, CANDLE)
+    sent = []
+    def fake_request(request, timeout):
+        sent.append(json.loads(request.data))
+        return BytesIO(b'{"ok":true,"result":{"message_id":628}}')
+    monkeypatch.setattr(pending_delivery, "urlopen", fake_request)
+    monkeypatch.setenv("MEXC_TELEGRAM_BOT_TOKEN", "unused-fake")
+    monkeypatch.setenv("MEXC_TELEGRAM_CHAT_ID", "offline-only")
+    pending_delivery.dispatch(path)
+    assert len(sent) == 1 and sent[0]["chat_id"] == "offline-only"
+    assert spec["request_id"] in sent[0]["text"] and "TP3:" in sent[0]["text"]
+    assert revalidation.context(path, spec["request_id"])["notification"]["message_id"] == 628

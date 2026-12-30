@@ -62,6 +62,8 @@ class Setup(BaseModel):
     rule: Rule
     invalidation: Decimal
     targets: list[Decimal] = Field(default_factory=list, max_length=3)
+    # Explicit opt-in. Never turn a legacy watchlist or a free-text SL into a signal.
+    direct_stop: Decimal | None = None
     expires: int = Field(strict=True)
     reason: str = Field(min_length=1, max_length=1800)
 
@@ -85,7 +87,31 @@ class Setup(BaseModel):
             ordered = [-self.entry_low, *(-target for target in self.targets)]
         if any(a >= b for a, b in zip(ordered, ordered[1:])):
             raise ValueError("invalid proposed targets")
+        if self.direct_stop is not None:
+            price(self.direct_stop)
+            if len(self.targets) != 3:
+                raise ValueError("direct Telegram requires three targets")
+            if (bullish and self.rule.level >= self.entry_high
+                    or not bullish and self.rule.level <= self.entry_low):
+                raise ValueError("confirmation cannot close in entry zone")
+            if (bullish and self.direct_stop > self.invalidation
+                    or not bullish and self.direct_stop < self.invalidation):
+                raise ValueError("stop inside structural invalidation")
         return self
+
+    def validate_market(self, snapshot, now, entry=None):
+        if self.symbol not in snapshot.get("ai_eligible", []):
+            raise ValueError("symbol not eligible")
+        evidence = require_action_evidence(snapshot, self.symbol, datetime.fromtimestamp(now, timezone.utc))
+        levels = [self.entry_low, self.entry_high, self.rule.level, self.invalidation, *self.targets]
+        if self.direct_stop is not None:
+            if evidence is None:
+                raise ValueError("direct Telegram requires V2.3 candle evidence")
+            levels.append(self.direct_stop)
+        if entry is not None:
+            levels.append(entry)
+        if not check_tick(snapshot, self.symbol, levels) and self.direct_stop is not None:
+            raise ValueError("direct Telegram requires verified tick")
 
 
 def connect(directory):
@@ -137,7 +163,9 @@ def expire(db, now):
 
 def submit(directory, body):
     setup = Setup.model_validate(body)
-    spec = bridge.canonical(setup.model_dump(mode="json"))
+    # Preserve canonical request bytes on idempotent pre-upgrade submissions.
+    exclude = {"direct_stop"} if setup.direct_stop is None else set()
+    spec = bridge.canonical(setup.model_dump(mode="json", exclude=exclude))
     with closing(connect(directory)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         old = db.execute("SELECT spec,state FROM pending_setup WHERE id=?", (setup.request_id,)).fetchone()
@@ -150,11 +178,7 @@ def submit(directory, body):
         expire(db, now)
         if digest != setup.snapshot:
             raise ValueError("snapshot mismatch")
-        if setup.symbol not in snapshot.get("ai_eligible", []):
-            raise ValueError("symbol not eligible")
-        require_action_evidence(snapshot, setup.symbol, datetime.fromtimestamp(now, timezone.utc))
-        check_tick(snapshot, setup.symbol, (setup.entry_low, setup.entry_high,
-                   setup.rule.level, setup.invalidation, *(setup.targets or ())))
+        setup.validate_market(snapshot, now)
         existing = db.execute(
             f"SELECT 1 FROM pending_setup WHERE symbol=? AND direction=? AND state IN ('{ACTIVE_SQL}')",
             (setup.symbol, setup.direction),
@@ -248,20 +272,34 @@ def advance(db, row, candles, expected, now):
             transition(db, row["id"], "INVALIDATED", now,
                        {"candle": candle, "ambiguous": confirmed or opened < row["created"]})
             break
-        if confirmed and state == "MONITORING" and opened >= row["created"]:
-            event = {"candle": candle, "detected": now, "rule": setup.rule.model_dump(mode="json")}
-            event["id"] = hashlib.sha256(bridge.canonical([row["id"], event]).encode()).hexdigest()
-            encoded = bridge.canonical(event)
-            db.execute("UPDATE pending_setup SET evidence=? WHERE id=?", (encoded, row["id"]))
-            transition(db, row["id"], "CONFIRMATION_DETECTED", now, event)
-            if opened + INTERVAL + CONFIRMATION_MAX_AGE < now:
-                transition(db, row["id"], "MONITORING", now, {"superseded": event["id"]})
-                db.execute("UPDATE pending_setup SET evidence=NULL WHERE id=?", (row["id"],))
+        if state != "MONITORING" or opened < row["created"]:
+            continue
+        direct = setup.direct_stop is not None
+        if direct:
+            # Do not alert on an already reached TP1, even during gap recovery.
+            touched = (Decimal(candle[2]) >= setup.targets[0] if setup.direction == "bullish"
+                       else Decimal(candle[3]) <= setup.targets[0])
+            if touched:
+                transition(db, row["id"], "INVALIDATED", now, {"candle": candle, "tp1_touched": True})
+                break
+            # A recovered past trigger or an out-of-zone close is not a new entry.
+            if opened != expected or not setup.entry_low <= Decimal(candle[4]) <= setup.entry_high:
                 continue
-            db.execute("INSERT OR REPLACE INTO pending_outbox(setup_id,event,state) VALUES(?,?,'queued')",
-                       (row["id"], event["id"]))
-            state = "AWAITING_AI_REVALIDATION"
-            transition(db, row["id"], state, now)
+        if not confirmed:
+            continue
+        event = {"candle": candle, "detected": now, "rule": setup.rule.model_dump(mode="json")}
+        event["id"] = hashlib.sha256(bridge.canonical([row["id"], event]).encode()).hexdigest()
+        encoded = bridge.canonical(event)
+        db.execute("UPDATE pending_setup SET evidence=? WHERE id=?", (encoded, row["id"]))
+        transition(db, row["id"], "CONFIRMATION_DETECTED", now, event)
+        if opened + INTERVAL + CONFIRMATION_MAX_AGE < now:
+            transition(db, row["id"], "MONITORING", now, {"superseded": event["id"]})
+            db.execute("UPDATE pending_setup SET evidence=NULL WHERE id=?", (row["id"],))
+            continue
+        db.execute("INSERT OR REPLACE INTO pending_outbox(setup_id,event,state) VALUES(?,?,'queued')",
+                   (row["id"], event["id"]))
+        state = "RULE_CONFIRMED" if direct else "AWAITING_AI_REVALIDATION"
+        transition(db, row["id"], state, now)
     db.execute("UPDATE pending_setup SET checkpoint=?,candles=?,monitor_error=? WHERE id=?",
                (checkpoint, bridge.canonical(history), error, row["id"]))
     return error

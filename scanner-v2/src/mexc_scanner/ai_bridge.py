@@ -244,6 +244,11 @@ def dispatch(directory):
 
 
 ERROR_CODES = {
+    'direct Telegram requires three targets': 'DIRECT_TARGETS_REQUIRED',
+    'stop inside structural invalidation': 'DIRECT_STOP_INVALID',
+    'confirmation cannot close in entry zone': 'DIRECT_RULE_OUTSIDE_ZONE',
+    'direct Telegram requires V2.3 candle evidence': 'DIRECT_EVIDENCE_REQUIRED',
+    'direct Telegram requires verified tick': 'DIRECT_TICK_REQUIRED',
     'stale snapshot': 'STALE_SNAPSHOT',
     'snapshot mismatch': 'SNAPSHOT_MISMATCH',
     'snapshot changed': 'SNAPSHOT_MISMATCH',
