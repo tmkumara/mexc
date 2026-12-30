@@ -1,5 +1,18 @@
 # Project Status
 
+## 2026-12-31 — 4H pending plan to 15M rule alert
+
+Explicit direct_stop + three authored targets opts new pending setups into a single
+rule-only research alert through the existing pending outbox. No new timer,
+approved ledger entry, order or second AI call. Old submissions keep manual review.
+See [direct alert operations](DIRECT_TELEGRAM.md) for rollout and limitations.
+
+Python 3.12, offline test suite: 328 baseline, 360 with this branch; 366 in an
+isolated combined checkout with the existing compact Telegram changes. Three
+dependency warnings. Mocked LONG/SHORT, outbox contention, HTTP transport,
+freshness, rollover, legacy, invalidation, gap recovery and no replay checked.
+No production release, live Telegram delivery or real market acceptance verified.
+
 2026-12-18: planning 13/13 approved. Milestones 4/9 complete (not software progress). PHASE-00 TASK-0001 active. Branch feature/market-scanner-v1 baseline 163373f. Python 3.12.10, pip 25.0.1, SQLite 3.49.1 and isolated .venv verified. Documentation creation/review and commit pending verification. Next: review all docs and Git status, then commit approved docs only. No application implementation or production changes.
 
 Open validations: historical pagination/time semantics, sustained WS and subscription limits, crypto classification, historical OI/spread/funding, precise algorithm rules, missing evidence scoring, retention scope, VPS resources, runtime security patch level. All research thresholds unvalidated.

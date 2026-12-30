@@ -142,13 +142,17 @@ def require_pending_read():
 def submit_pending_setup(request_id: str, snapshot: str, symbol: str, direction: str,
                          category: str, entry_low: str, entry_high: str, rule: dict,
                          invalidation: str, expires: int, reason: str,
-                         targets: list[str] | None = None) -> dict:
-    """Register an AI-authored conditional setup. Expires is Unix seconds."""
+                         targets: list[str] | None = None, direct_stop: str | None = None) -> dict:
+    """Register a 4H setup (Unix expiry). Explicit direct_stop + 3 targets opts into
+    a rule-only Telegram research alert on a valid 15M close in the entry zone.
+    Omit direct_stop for legacy AI review. No orders or exchange fills."""
     require_review_permission()
-    return bridge('/v1/pending', dict(request_id=request_id, snapshot=snapshot, symbol=symbol,
-                  direction=direction, category=category, entry_low=entry_low, entry_high=entry_high,
-                  rule=rule, invalidation=invalidation, expires=expires, reason=reason,
-                  targets=targets or []))
+    data = dict(request_id=request_id, snapshot=snapshot, symbol=symbol, direction=direction,
+                category=category, entry_low=entry_low, entry_high=entry_high, rule=rule,
+                invalidation=invalidation, expires=expires, reason=reason, targets=targets or [])
+    if direct_stop is not None:
+        data["direct_stop"] = direct_stop
+    return bridge('/v1/pending', data)
 
 
 @mcp.tool()

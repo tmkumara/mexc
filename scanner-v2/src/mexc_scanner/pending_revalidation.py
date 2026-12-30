@@ -38,7 +38,7 @@ def record(db, row):
 
 
 def list_setups(directory, state="active", limit=20, offset=0):
-    states = (*pending.ACTIVE, "APPROVED", "REJECTED", "INVALIDATED", "EXPIRED")
+    states = (*pending.ACTIVE, "APPROVED", "REJECTED", "INVALIDATED", "EXPIRED", "RULE_CONFIRMED")
     if state not in (*states, "active", "all") or not 1 <= limit <= 50 or not 0 <= offset <= 5000:
         raise ValueError("invalid filters")
     with closing(pending.connect(directory)) as db:
@@ -55,7 +55,9 @@ def list_setups(directory, state="active", limit=20, offset=0):
         health = db.execute("SELECT observed,errors FROM pending_monitor_health WHERE id=1").fetchone()
         return {"setups": [record(db, row) for row in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None,
-                "monitor": dict(health) if health else None}
+                "monitor": dict(health) if health else None,
+                "direct_telegram": {"stop_field": "direct_stop", "target_count": 3,
+                                    "entry": "completed_15m_close_in_zone"}}
 
 
 def read_structure(symbol, bars, now):

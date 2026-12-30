@@ -61,6 +61,10 @@ From the repository root using Python 3.12 on Windows:
 
 The start and health commands currently verify initialization only. No market scanner runtime is implemented. The dependency snapshot is Windows-specific, not a cross-platform lock.
 
+## Direct Telegram confirmations
+
+See [rule-confirmed 15M alerts for preplanned 4H research setups](docs/DIRECT_TELEGRAM.md).
+
 ## V2.2 pending setups
 
 See the [pending setup architecture and operations guide](docs/PENDING_V22.md) and the [scheduler prompt](docs/SCHEDULER_V22.md).

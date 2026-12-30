@@ -1,5 +1,7 @@
 # Scanner V2.2 pending setups
 
+> For the opt-in, rule-only route see [Direct Telegram](DIRECT_TELEGRAM.md). The AI review lifecycle below still applies to setups without `direct_stop`.
+
 ChatGPT authors conditional setups and final research plans. The VPS checks the explicit rules against completed MEXC perpetual 15-minute candles, persists evidence, and requests manual revalidation on Telegram. The existing four-hour scan, OAuth configuration, final research delivery worker, and scheduler cadence continue to apply.
 
 ## Lifecycle
