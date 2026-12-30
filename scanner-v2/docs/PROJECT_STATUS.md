@@ -63,3 +63,24 @@ TASK-0006: IN_PROGRESS, indicator baseline regression passed; review output/task
 ## MEXC Scanner V2.3
 
 Local release candidate and production acceptance gaps are recorded in [V2.3 release notes](releases/V2.3.md).
+
+## Compact AI Telegram messages — notification change only
+
+The private AI formatter puts direction, symbol, timeframe, Colombo close or
+approval time (LK, UTC+05:30), entry, SL with gross distance, and each TP with
+gross R first. The footer uses the first ten ID characters for display only;
+the full immutable ID, raw rationale, approval history, risk gates and outbox
+are unchanged. Do not use the prefix as a unique database key.
+
+Free-text AI reasons are not a structured order instruction. The formatter
+can show short matching entry/cancellation/expiry sentences verbatim, not the
+whole analysis. These are excerpts, not an exhaustive rule parser. Prefer a
+short self-contained "Conditions:" line in the reason. When no notes are
+recognized or they exceed 240 characters the message points to the full plan:
+check the original review, never infer missing conditions. The message is
+research only and neither submits nor verifies any order.
+
+Local Python 3.12 verification: 328 baseline tests; 334 passed after the change
+(including mocked Telegram dispatch, receipt persistence and duplicate checks).
+No live send, service change, deployment or historical resend. New formatting
+requires an approved deployment. Pending revalidation requests are unchanged.
