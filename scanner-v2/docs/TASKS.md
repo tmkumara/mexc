@@ -76,3 +76,6 @@ TASK-0006: IN_PROGRESS, indicator baseline regression passed; review output/task
 - PF-SHADOW-01 — Pattern-first full-match research screen, read projection and
   frozen forward audit: implemented and locally tested only. See
   [study protocol](PATTERN_FIRST_SHADOW.md). Live validation and promotion not approved.
+
+- PF-PAPER-01: opt-in private Pattern First only, frozen hypotheses, paper
+  updates and verified 15M-to-1M collision replay. Local evidence in PROJECT_STATUS.md.

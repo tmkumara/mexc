@@ -6,6 +6,8 @@ Type=oneshot
 User=mexcscanner
 WorkingDirectory=/opt/mexc-scanner-v2/current
 ExecStart=/opt/mexc-scanner-v2/current/venv/bin/python -m mexc_scanner.runtime_scan --config /opt/mexc-scanner-v2/current/config/default.yaml --directory /var/lib/mexc-scanner-v2 scan-once
+# Ignore sidecar errors for scan health; a failed paper run never releases legacy alerts.
+ExecStartPost=-/opt/mexc-scanner-v2/current/venv/bin/python -m mexc_scanner.pattern_paper screen --directory /var/lib/mexc-scanner-v2
 TimeoutStartSec=900
 MemoryMax=512M
 NoNewPrivileges=true

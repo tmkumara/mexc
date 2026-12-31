@@ -168,6 +168,9 @@ def signal_delivery(directory, signal_id):
 
 
 def dispatch(directory):
+    from . import pattern_paper
+    if pattern_paper.enabled(directory):
+        return pattern_paper.deliver(directory)
     # Retry only explicit Telegram rate-limit refusals; ambiguous sends are not replayed.
     token=os.environ['MEXC_TELEGRAM_BOT_TOKEN']; chat=os.environ['MEXC_TELEGRAM_CHAT_ID']
     with closing(connect(directory)) as db:
@@ -284,7 +287,14 @@ def handler(directory, token):
             try:
                 if self.path=='/health': self.reply(200,{'status':'ok'})
                 elif self.path=='/v1/market':
-                    s,meta=read_snapshot(directory); self.reply(200,{**meta,'market_regime':s.get('market_regime'),'coverage':s.get('coverage'),'benchmarks':{k:v for k,v in s.get('timeframes',{}).items() if k in ('BTC_USDT','ETH_USDT')}})
+                    from .pattern_paper import enabled, status
+                    s,meta=read_snapshot(directory)
+                    if enabled(directory):
+                        meta['pattern_paper'] = status(directory)
+                    self.reply(200,{**meta,'market_regime':s.get('market_regime'),'coverage':s.get('coverage'),'benchmarks':{k:v for k,v in s.get('timeframes',{}).items() if k in ('BTC_USDT','ETH_USDT')}})
+                elif self.path=='/v1/pattern-paper':
+                    from .pattern_paper import status
+                    self.reply(200, status(directory, limit=50))
                 elif self.path=='/v1/candidates':
                     s,meta=read_snapshot(directory); self.reply(200,{**meta,'summary':s})
                 elif self.path=='/v1/candidates/compact':
@@ -331,6 +341,11 @@ def handler(directory, token):
         def do_POST(self):
             if not self.authorized(): return
             try:
+                from .pattern_paper import enabled
+                if enabled(directory) and self.path != '/v1/journal':
+                    self.close_connection = True
+                    self.reply(409, {'error': 'private test: signal writes disabled', 'code': 'PAPER_ONLY'})
+                    return
                 n=int(self.headers.get('Content-Length','0'))
                 if not 0<n<=16384: raise ValueError('invalid length')
                 body=json.loads(self.rfile.read(n))
@@ -358,8 +373,10 @@ def main():
     if a.command=='report': print(canonical(report(a.directory)))
     elif a.command=='dispatch':
         dispatch(a.directory)
-        from .pending_delivery import dispatch as dispatch_pending
-        dispatch_pending(a.directory)
+        from . import pattern_paper
+        if not pattern_paper.enabled(a.directory):
+            from .pending_delivery import dispatch as dispatch_pending
+            dispatch_pending(a.directory)
     else:
         token=os.environ.get('MEXC_AI_REVIEW_TOKEN','')
         if len(token)<32: raise SystemExit('MEXC_AI_REVIEW_TOKEN must contain at least 32 characters')

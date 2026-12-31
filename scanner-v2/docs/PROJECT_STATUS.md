@@ -85,3 +85,12 @@ more than three matches, pinned reads and forward ambiguity handling. See
 [shadow runbook](PATTERN_FIRST_SHADOW.md). No production changes or live accuracy
 evidence. Real full-snapshot acceptance, resource measurements, independent
 holdout, shadow observation and release approval are outstanding.
+
+## PF-PAPER-01 — private testing only, not a promoted strategy
+
+[Cutover and outcome definitions](PATTERN_PAPER.md). Branch verified with
+Python 3.12: 432 baseline; 512 passed after 80 new offline cases (3 warnings).
+Both sides, entry chronology, minute sequence, parent reconciliation, ambiguity,
+gaps, expiry, private delivery, old queue gates, status and restarts tested.
+New switch remains off without a separate VPS action. No real Telegram send,
+live exchange replay, VPS cutover, measured accuracy or public alert approval.
