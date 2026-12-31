@@ -72,3 +72,7 @@ TASK-0006: IN_PROGRESS, indicator baseline regression passed; review output/task
 - TASK-0009 through TASK-0012 research baseline checks passed; final review and Git closure pending.
 
 - TASK-0013?0016 research baseline checks passed; full production acceptance and Git closure pending. TASK-0017 not started.
+
+- PF-SHADOW-01 — Pattern-first full-match research screen, read projection and
+  frozen forward audit: implemented and locally tested only. See
+  [study protocol](PATTERN_FIRST_SHADOW.md). Live validation and promotion not approved.

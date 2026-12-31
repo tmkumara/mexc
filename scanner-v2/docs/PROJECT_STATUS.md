@@ -76,3 +76,12 @@ TASK-0006: IN_PROGRESS, indicator baseline regression passed; review output/task
 ## MEXC Scanner V2.3
 
 Local release candidate and production acceptance gaps are recorded in [V2.3 release notes](releases/V2.3.md).
+
+## Pattern First V2 — research branch only
+
+PF-SHADOW-01: baseline 360 tests passed; 432 passed after adding 72 cases
+(Python 3.12, three dependency warnings). Includes synthetic long/short scenarios,
+more than three matches, pinned reads and forward ambiguity handling. See
+[shadow runbook](PATTERN_FIRST_SHADOW.md). No production changes or live accuracy
+evidence. Real full-snapshot acceptance, resource measurements, independent
+holdout, shadow observation and release approval are outstanding.
