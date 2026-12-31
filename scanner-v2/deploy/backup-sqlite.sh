@@ -12,7 +12,7 @@ from pathlib import Path
 source, target = (Path(item).resolve(strict=True) for item in sys.argv[1:])
 if source == target:
     raise SystemExit("Source and backup must differ")
-for name in ("ai-review.db", "runtime.db"):
+for name in ("ai-review.db", "runtime.db", "pattern-paper.db"):
     database = source / name
     if not database.is_file():
         continue

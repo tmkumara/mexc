@@ -101,6 +101,9 @@ def send(message):
 
 
 def dispatch(directory, deliver=send):
+    from .pattern_paper import enabled
+    if enabled(directory):
+        return
     with closing(pending.connect(directory)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         now = time.time()

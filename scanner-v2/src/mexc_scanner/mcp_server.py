@@ -62,6 +62,12 @@ def get_market_context() -> dict:
 
 
 @mcp.tool()
+def get_pattern_paper_status() -> dict:
+    """Read simulated Pattern First events, counts and delivery status, not actual trades."""
+    return bridge('/v1/pattern-paper')
+
+
+@mcp.tool()
 def get_candidates() -> dict:
     """Read compact candidate snapshot. Historical snapshots are research only; rankings and alerts are limited to 20 each."""
     return bridge('/v1/candidates/compact')

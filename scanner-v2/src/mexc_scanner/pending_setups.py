@@ -199,22 +199,24 @@ def submit(directory, body):
     return {"id": setup.request_id, "state": "PENDING"}
 
 
-def parse_completed(data, expected):
+def parse_completed(data, expected, *, interval=INTERVAL, exact=False):
+    if interval not in (INTERVAL, 60):
+        raise ValueError("unsupported completed bar size")
     keys = ("time", "open", "high", "low", "close", "vol")
     if any(type(data.get(key)) is not list for key in keys):
         raise ValueError("invalid candle arrays")
     result = {}
     for opened, o, h, l, c, v in zip(*(data[key] for key in keys), strict=True):
-        if type(opened) is not int or opened <= 0 or opened % INTERVAL:
-            raise ValueError("unaligned 15M candle")
-        if opened > expected:
+        if type(opened) is not int or opened <= 0 or opened % interval:
+            raise ValueError("unaligned candle")
+        if opened > expected and not exact:
             continue
         o, h, l, c = map(price, (o, h, l, c))
         v = Decimal(str(v))
         if not v.is_finite() or v < 0 or l > min(o, c) or h < max(o, c):
-            raise ValueError("invalid 15M OHLCV")
+            raise ValueError("invalid OHLCV")
         candle = [opened, *(str(value) for value in (o, h, l, c, v))]
-        if opened in result and result[opened] != candle:
+        if opened in result and (exact or result[opened] != candle):
             raise ValueError("conflicting duplicate candle")
         result[opened] = candle
     return dict(sorted(result.items()))
@@ -365,6 +367,9 @@ async def monitor(directory, client):
 
 async def run(directory):
     async with MexcHttpClient(base_url="https://contract.mexc.com", timeout=5, requests_per_second=3, max_attempts=2) as client:
+        from . import pattern_paper
+        if pattern_paper.enabled(directory):
+            return await pattern_paper.monitor(directory, client)
         return await monitor(directory, client)
 
 
