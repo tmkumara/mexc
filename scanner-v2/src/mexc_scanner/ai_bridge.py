@@ -298,6 +298,10 @@ def handler(directory, token):
                 elif self.path in ('/v1/overview', '/v2.3/overview'):
                     from .batch_context import overview
                     self.reply(200,overview(directory, compact=self.path == '/v2.3/overview'))
+                elif self.path.startswith('/v1/pattern-shadow/'):
+                    from .pattern_report import page
+                    _, _, _, digest, offset = self.path.split('/')
+                    self.reply(200, page(directory, digest, int(offset)))
                 elif self.path.startswith('/v1/batch/'):
                     from .batch_context import batch
                     _,_,_,digest,symbols=self.path.split('/')

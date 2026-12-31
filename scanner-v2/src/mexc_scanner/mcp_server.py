@@ -125,6 +125,17 @@ def get_full_market_overview(compact: bool = False) -> dict:
     return bridge('/v2.3/overview' if compact else '/v1/overview')
 
 @mcp.tool()
+def get_pattern_first_screen(snapshot: str, offset: int = 0) -> dict:
+    """Read one page of an optional shadow screen, never approval or a trading signal.
+    Use the current overview snapshot, follow next_offset and pin the same report_id.
+    A missing report is incomplete evidence, never a zero-match result."""
+    import re
+    if not re.fullmatch(r'[a-f0-9]{64}', snapshot) or not 0 <= offset <= 100000:
+        raise ValueError('invalid screen request')
+    return bridge(f'/v1/pattern-shadow/{snapshot}/{offset}')
+
+
+@mcp.tool()
 def get_batch_symbol_context(symbols: list[str], snapshot: str) -> dict:
     """Read up to six eligible symbols with candles and contract risk from one snapshot."""
     import re
