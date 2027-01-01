@@ -24,6 +24,15 @@ mcp = FastMCP("MEXC Signal V2", host="127.0.0.1", port=8769,
               stateless_http=True, json_response=True, **_options)
 
 
+def author_tool():
+    """Omit obsolete authoring tools after cutover. The bridge enforces every POST too."""
+    from pathlib import Path
+    from . import code_review
+    if code_review.enabled(Path('/var/lib/mexc-scanner-v2')):
+        return lambda fn: fn
+    return mcp.tool()
+
+
 def bridge(path, body=None):
     token = os.environ['MEXC_AI_READ_TOKEN' if body is None else 'MEXC_AI_REVIEW_TOKEN']
     request = urllib.request.Request(
@@ -69,7 +78,7 @@ def get_pattern_paper_status() -> dict:
 
 @mcp.tool()
 def get_candidates() -> dict:
-    """Read compact candidate snapshot. Historical snapshots are research only; rankings and alerts are limited to 20 each."""
+    """Read scanner plans under new_signals and the snapshot digest. Only fresh plans can be reviewed."""
     return bridge('/v1/candidates/compact')
 
 
@@ -89,7 +98,7 @@ def require_review_permission():
 
 @mcp.tool()
 def submit_ai_review(snapshot: str, signal_id: str, decision: str, reason: str) -> dict:
-    """Submit an immutable review through the existing risk gate. No order execution."""
+    """Review an exact get_candidates plan. APPROVE queues a research alert; WATCH and REJECT are silent. No orders."""
     if decision not in {'APPROVE', 'REJECT', 'WATCH'} or not 1 <= len(reason.strip()) <= 2000:
         raise ValueError('Invalid review')
     require_review_permission()
@@ -110,7 +119,7 @@ def get_contract_risk(symbol: str) -> dict:
     if not re.fullmatch(r'[A-Z0-9_]{1,64}',symbol): raise ValueError('invalid symbol')
     return bridge('/v1/risk/'+symbol)
 
-@mcp.tool()
+@author_tool()
 def submit_ai_signal(snapshot: str, symbol: str, direction: str, entry: str, stop: str, targets: list[str], reason: str) -> dict:
     """Persist an AI-authored hypothetical research plan and queue Telegram. No orders."""
     require_review_permission()
@@ -155,7 +164,7 @@ def require_pending_read():
         raise PermissionError('Read scope required')
 
 
-@mcp.tool()
+@author_tool()
 def submit_pending_setup(request_id: str, snapshot: str, symbol: str, direction: str,
                          category: str, entry_low: str, entry_high: str, rule: dict,
                          invalidation: str, expires: int, reason: str,
@@ -189,7 +198,7 @@ def get_pending_setup_context(setup_id: str) -> dict:
     return bridge('/v1/pending/' + setup_id)
 
 
-@mcp.tool()
+@author_tool()
 def resolve_pending_setup(setup_id: str, decision: str, reason: str, event_id: str,
                           evidence_id: str | None = None, signal: dict | None = None) -> dict:
     """Approve with a fresh evidence ID and AI-authored plan, reject, or continue."""

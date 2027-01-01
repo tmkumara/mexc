@@ -194,6 +194,9 @@ def attach_ledger(db, directory):
 
 
 def resolve(directory, setup_id, body):
+    from . import code_review
+    if code_review.enabled(directory):
+        raise ValueError("scanner-authored plans only")
     check_id(setup_id)
     decision = Resolution.model_validate(body)
     approval = decision.decision == "APPROVE"

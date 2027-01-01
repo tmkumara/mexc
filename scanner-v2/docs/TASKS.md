@@ -1,5 +1,10 @@
 # Tasks
 
+CR-01 — Code-authored 4H pattern proposals, immutable MCP verdict, approved group
+outbox. Dependencies: Pattern First geometry, fresh evidence, MCP review and
+confirmed delivery. Offline acceptance: 36 focused checks; 548 suite tests passed.
+Operator acceptance and validation pending. See [runbook](CODE_REVIEW.md).
+
 TASK-0001: documentation and environment. IN_PROGRESS. Dependencies: approved planning. Acceptance: 16 docs, gitignore, consistency review, clean intended staging, commit/push verification. Evidence: Python 3.12.10, pip 25.0.1, SQLite 3.49.1, isolated .venv verified.
 
 Next TASK-0002: package skeleton, configuration, logging, CLI, test setup; pending TASK-0001. Acceptance: installable package, config validation, smoke tests, no secrets. Subsequent phase tasks must be decomposed before implementation with dependencies, deliverables, acceptance, evidence and commit.

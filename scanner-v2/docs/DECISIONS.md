@@ -1,5 +1,11 @@
 # Decisions
 
+CR-01 — Explicit cutover to a single approval path. Pattern evidence proposes
+levels; a scoped external reviewer can only decide. No automatic promotion of
+shadow matches. No authoring or direct confirmation fallback, no new AI timer
+or orders. No conversion or publication of private paper records. See
+[decision and operator gate](CODE_REVIEW.md).
+
 PL-01 fresh free-data research platform; PL-02 hybrid REST/WS (core connectivity tested); PL-03 dynamic crypto-only universe and balanced research filters; PL-04 Wilder RSI and heatmap; PL-05 confirmed multi-scale structure and RULE-001; PL-06 six engines/15 contexts; PL-07 ranking and persistent tracking; PL-08 projections, virtual signals and mandatory BTC; PL-09 chronological research; PL-10 Python modular monolith/SQLite; PL-11 attractive UI and SQLite admin; PL-12 testing and versioned deployment; PL-13 documentation and task governance. All planning sections approved; technical defaults require validation.
 
 Legacy remote main tag legacy-main-20261218 -> 9cde35846890804caf37ff0757d443f90cddc0cc; local main tag legacy-local-main-20261218 -> 866d4780ccc6df4c5e2208372fd05ab37218d113. Uncommitted legacy files not backed up by tags. Fresh root 163373ff9d0b7b526fc274428856a2e86eb0263f. No legacy strategy reuse.

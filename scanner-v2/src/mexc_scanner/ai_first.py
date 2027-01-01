@@ -21,6 +21,9 @@ def contract_risk(directory, symbol):
 
 
 def submit(directory, body):
+    from . import code_review
+    if code_review.enabled(directory):
+        raise ValueError("scanner-authored plans only")
     digest,s=bridge.snapshot(directory)
     if body.get('snapshot')!=digest: raise ValueError('snapshot mismatch')
     symbol=body['symbol']; direction=body['direction']; reason=body['reason']

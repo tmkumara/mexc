@@ -162,6 +162,9 @@ def expire(db, now):
 
 
 def submit(directory, body):
+    from . import code_review
+    if code_review.enabled(directory):
+        raise ValueError("scanner-authored plans only")
     setup = Setup.model_validate(body)
     # Preserve canonical request bytes on idempotent pre-upgrade submissions.
     exclude = {"direct_stop"} if setup.direct_stop is None else set()
@@ -366,6 +369,9 @@ async def monitor(directory, client):
 
 
 async def run(directory):
+    from . import code_review
+    if code_review.enabled(directory):
+        return 0  # Never confirm or send a legacy 15M setup in code-review mode.
     async with MexcHttpClient(base_url="https://contract.mexc.com", timeout=5, requests_per_second=3, max_attempts=2) as client:
         from . import pattern_paper
         if pattern_paper.enabled(directory):
