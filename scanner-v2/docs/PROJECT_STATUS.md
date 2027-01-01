@@ -1,5 +1,16 @@
 # Project Status
 
+## 2027-01-01 — CR-01: code-first plans, review-only publication (staged)
+
+Code plans from confirmed 4H evidence, snapshot-pinned external reviews and a
+single approved Telegram research queue. A separate, explicit activation blocks
+legacy writers and requires the operator's existing basic group. No auto orders.
+See [cutover and limitations](CODE_REVIEW.md) and [verifier instructions](automation/mexc-4h-code-review.md).
+Offline Python 3.12: 512 baseline, 548 with CR-01. Mock Telegram, real SQLite
+and authenticated loopback. No live approval, rollout, strategy validation or
+Telegram delivery asserted. These instructions supersede older alert paths only
+at cutover. No live task or timer settings changed by this change.
+
 ## 2026-12-31 — 4H pending plan to 15M rule alert
 
 Explicit direct_stop + three authored targets opts new pending setups into a single

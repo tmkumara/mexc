@@ -1,4 +1,4 @@
-"""Pattern-first shadow screen. Never author a signal or a pending setup."""
+"""Pattern-first shadow screen. Evidence only. The code-review adapter owns proposals."""
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from decimal import Decimal as D, ROUND_CEILING, ROUND_FLOOR

@@ -77,12 +77,23 @@ def require_mode(directory):
 
 def enable(directory):
     """Explicit operator cutover only while the old writers and delivery are stopped."""
+    from . import code_review
+    if code_review.enabled(directory):
+        raise ValueError("code review mode active")
     recipient()
     if enabled(directory):
         require_mode(directory)
         if (directory / MARKER).read_text().splitlines() != [VERSION, recipient()]:
             raise ValueError("paper recipient changed")
         return
+    require_idle(directory)
+    with closing(connect(directory)):
+        pass
+    with (directory / MARKER).open("x") as flag:
+        flag.write(VERSION + "\n" + recipient() + "\n")
+
+
+def require_idle(directory):
     legacy = directory / "ai-review.db"
     if legacy.exists():
         with closing(sqlite3.connect(legacy.as_uri() + "?mode=ro", uri=True)) as db:
@@ -97,10 +108,6 @@ def enable(directory):
                     f"SELECT 1 FROM pending_setup WHERE state IN ('{pending.ACTIVE_SQL}') AND expires>?",
                     (time.time(),)).fetchone():
                 raise ValueError("legacy setup active; wait for expiry or resolve separately")
-    with closing(connect(directory)):
-        pass
-    with (directory / MARKER).open("x") as flag:
-        flag.write(VERSION + "\n" + recipient() + "\n")
 
 
 def stamp(ts):

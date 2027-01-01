@@ -102,7 +102,8 @@ def send(message):
 
 def dispatch(directory, deliver=send):
     from .pattern_paper import enabled
-    if enabled(directory):
+    from . import code_review
+    if enabled(directory) or code_review.enabled(directory):
         return
     with closing(pending.connect(directory)) as db, db:
         db.execute("BEGIN IMMEDIATE")

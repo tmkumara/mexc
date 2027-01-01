@@ -44,6 +44,13 @@ def read_snapshot(directory):
 def compact_candidates(s):
     # Keep complete signal records and all review identifiers. Omit raw geometry,
     # full timeframe series and other bulky diagnostics from the MCP projection.
+    if 'signal_flow' in s:
+        # The verifier reviews every code plan, not the clipped legacy AI shortlist.
+        return dict(signal_flow=s['signal_flow'], new_signals=s['new_signals'],
+                    screen_summary=s['screen_summary'],
+                    counts={'new_signals':len(s['new_signals'])},
+                    coverage=s['coverage'], market_regime=s['market_regime'],
+                    limitations=s.get('limitations', []))
     alerts = sorted(s.get('research_alerts', []), key=lambda x: x.get('score', 0), reverse=True)
     ranked = sorted(s.get('ranked', []), key=lambda x: x.get('score', 0), reverse=True)
     symbols = {'BTC_USDT', 'ETH_USDT'} | {x['symbol'] for x in alerts[:20]+ranked[:20]+s.get('new_signals', []) if isinstance(x.get('symbol'), str)}
@@ -92,7 +99,13 @@ def connect(directory):
 
 
 def review(directory, body):
+    from . import code_review
+    code_only = code_review.enabled(directory)
+    if code_only and set(body) != {'snapshot','signal_id','decision','reason'}:
+        raise ValueError('review cannot author levels')
     digest,s=snapshot(directory)
+    if code_only != (s.get('signal_flow') == code_review.FLOW):
+        raise ValueError('new scan required')
     if body.get('snapshot')!=digest: raise ValueError('snapshot mismatch')
     candidate=next((c for c in s['new_signals'] if c['id']==body.get('signal_id')),None)
     if candidate is None: raise ValueError('unknown candidate')
@@ -109,14 +122,19 @@ def review(directory, body):
         old=db.execute('SELECT snapshot,payload,decision,state FROM reviews WHERE id=?',(candidate['id'],)).fetchone()
         if old and old[:3]==(digest,payload,decision): return old[3]
         if old and old[2]!='WATCH': raise ValueError('immutable final review conflict')
-        row=db.execute('SELECT payload,outcome FROM runtime.signals WHERE id=?',(candidate['id'],)).fetchone()
-        if row is None or json.loads(row[0])!=candidate: raise ValueError('runtime signal mismatch')
-        outcome=json.loads(row[1])
-        if outcome['state'] not in ('pending','triggered','missing_history'): raise ValueError('signal no longer active')
+        if old and code_only and json.loads(old[1])['candidate'] != candidate:
+            raise ValueError('immutable watched plan conflict')
+        if code_only:
+            code_review.record(db, directory, digest, candidate, decision)
+        else:
+            row=db.execute('SELECT payload,outcome FROM runtime.signals WHERE id=?',(candidate['id'],)).fetchone()
+            if row is None or json.loads(row[0])!=candidate: raise ValueError('runtime signal mismatch')
+            outcome=json.loads(row[1])
+            if outcome['state'] not in ('pending','triggered','missing_history'): raise ValueError('signal no longer active')
         db.execute('CREATE TABLE IF NOT EXISTS review_history(id TEXT,snapshot TEXT,payload TEXT,decision TEXT,created REAL)')
         db.execute('INSERT INTO review_history VALUES(?,?,?,?,?)',(candidate['id'],digest,payload,decision,time.time()))
         db.execute('INSERT OR REPLACE INTO reviews VALUES(?,?,?,?,?,?)',(candidate['id'],digest,payload,decision,state,time.time()))
-        if decision=='REJECT':
+        if not code_only and decision=='REJECT':
             outcome['state']='invalidated'; outcome['reason']=reason
             db.execute('UPDATE runtime.signals SET outcome=? WHERE id=?',(canonical(outcome),candidate['id']))
     return state
@@ -168,8 +186,11 @@ def signal_delivery(directory, signal_id):
 
 
 def dispatch(directory):
-    from . import pattern_paper
-    if pattern_paper.enabled(directory):
+    from . import pattern_paper, code_review
+    code_only = code_review.enabled(directory)
+    if code_only:
+        pinned, title = code_review.binding(directory)
+    elif pattern_paper.enabled(directory):
         return pattern_paper.deliver(directory)
     # Retry only explicit Telegram rate-limit refusals; ambiguous sends are not replayed.
     token=os.environ['MEXC_TELEGRAM_BOT_TOKEN']; chat=os.environ['MEXC_TELEGRAM_CHAT_ID']
@@ -190,14 +211,23 @@ def dispatch(directory):
             db.executemany("UPDATE reviews SET state='delivery_unknown' WHERE id=?", abandoned)
             db.executemany('''INSERT INTO confirmed_delivery(id,error_code) VALUES(?,'ABANDONED_SEND')
                               ON CONFLICT(id) DO UPDATE SET error_code=excluded.error_code''', abandoned)
-        rows = db.execute("SELECT id,payload,created FROM reviews WHERE state IN ('queued','retry_pending')").fetchall()
-        for key, raw, created in rows:
+        rows = db.execute("SELECT id,payload,created,snapshot,decision FROM reviews WHERE state IN ('queued','retry_pending')").fetchall()
+        if code_only and rows and (chat != pinned or code_review.verify_group(title) != pinned):
+            raise ValueError("review destination changed")
+        for key, raw, created, digest, decision in rows:
             c = json.loads(raw)['candidate']
-            notification_integrity(c)
+            if not code_only:
+                notification_integrity(c)
             with db:
                 db.execute('BEGIN IMMEDIATE')
                 now = time.time()
-                if now - created > ACTION_MAX_AGE:
+                if code_only:
+                    if not code_review.deliverable(directory, key, c, digest, decision):
+                        db.execute("UPDATE reviews SET state='expired' WHERE id=? AND state IN ('queued','retry_pending')", (key,))
+                        continue
+                elif c.get('source') == code_review.FLOW:
+                    raise ValueError("review-only marker missing")
+                if not 0 <= now - created <= ACTION_MAX_AGE:
                     db.execute("UPDATE reviews SET state='expired' WHERE id=? AND state IN ('queued','retry_pending')", (key,))
                     continue
                 attempt = db.execute('SELECT attempts,next_at FROM delivery_attempts WHERE id=?', (key,)).fetchone()
@@ -216,11 +246,16 @@ def dispatch(directory):
             state, delay, error, message_id = 'delivery_unknown', 0, 'AMBIGUOUS_SEND', None
             try:
                 message=(f"AI-approved research alert {c['symbol']} {c['direction']}\nEntry {c['entry']} | SL {c['stop']} | TP {c['targets']}\nID {key}\nLiquidation verified: {c.get('liquidation_verified',False)}. Research only; not an order.")
-                if c.get('source')=='chatgpt_ai':
+                if code_only:
+                    message = code_review.format_alert(c)
+                elif c.get('source')=='chatgpt_ai':
                     from .telegram_format import format_signal
                     message = format_signal(c)
                 req=Request('https://api.telegram.org/bot'+token+'/sendMessage',data=canonical({'chat_id':chat,'text':message}).encode(),headers={'Content-Type':'application/json'})
                 with urlopen(req,timeout=15) as response: result=json.load(response)
+                if code_only and ((result.get('result') or {}).get('chat', {}).get('id') != int(chat)
+                                  or type((result.get('result') or {}).get('message_id')) is not int):
+                    raise ValueError('unverified Telegram response')
                 if result.get('ok') is True:
                     state, error = 'sent', None
                     returned = (result.get('result') or {}).get('message_id')
@@ -341,6 +376,11 @@ def handler(directory, token):
         def do_POST(self):
             if not self.authorized(): return
             try:
+                from . import code_review
+                if code_review.enabled(directory) and self.path not in ('/v1/journal','/v1/reviews'):
+                    self.close_connection = True
+                    self.reply(409, {'error': 'scanner-authored plans only', 'code': 'REVIEW_ONLY'})
+                    return
                 from .pattern_paper import enabled
                 if enabled(directory) and self.path != '/v1/journal':
                     self.close_connection = True
@@ -374,7 +414,8 @@ def main():
     elif a.command=='dispatch':
         dispatch(a.directory)
         from . import pattern_paper
-        if not pattern_paper.enabled(a.directory):
+        from . import code_review
+        if not pattern_paper.enabled(a.directory) and not code_review.enabled(a.directory):
             from .pending_delivery import dispatch as dispatch_pending
             dispatch_pending(a.directory)
     else:

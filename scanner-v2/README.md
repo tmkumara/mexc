@@ -1,5 +1,9 @@
 # MEXC Market Intelligence Scanner
 
+**Code → AI review → Telegram (staged):** [operator guide](docs/CODE_REVIEW.md).
+A fresh scanner plan plus an explicit approval is required in this mode. It
+replaces rather than supplements direct/AI-authored alerts; install alone does not activate it.
+
 A lightweight Python platform for continuous cryptocurrency market
 analysis using free MEXC perpetual futures market data.
 
